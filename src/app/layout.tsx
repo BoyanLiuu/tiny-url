@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { GeistMono } from "geist/font/mono";
+
+import { generalSans } from "@/app/fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -9,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${generalSans.variable} ${GeistMono.variable}`}>
       <body>{children}</body>
     </html>
   );

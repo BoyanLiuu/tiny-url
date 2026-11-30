@@ -1,1 +1,231 @@
 @import "tailwindcss";
+
+/*
+ * The design system, ported from the approved prototype — `hallmark/tokens.css`
+ * for the values and `hallmark/base.css` for the element defaults.
+ *
+ * Values are kept in the prototype's own oklch so they diff against it
+ * directly. Do not convert them to hex or to Tailwind's default palette.
+ *
+ * `@theme` is what makes a token a Tailwind utility: `--color-paper` here is
+ * what lets `bg-paper` exist. Tokens with no utility behind them — easings,
+ * shadows, textures — stay in `:root` below, because `@theme` would generate
+ * utilities nothing uses.
+ */
+
+@theme {
+  --color-paper: oklch(97% 0.006 55);
+  --color-paper-2: oklch(94.5% 0.007 55);
+  --color-paper-3: oklch(91.5% 0.009 55);
+  --color-ink: oklch(21% 0.012 38);
+  --color-ink-2: oklch(29% 0.013 40);
+  --color-muted: oklch(47% 0.013 45);
+  --color-rule: oklch(87% 0.009 55);
+  --color-rule-2: oklch(81% 0.011 55);
+  --color-accent: oklch(74% 0.125 30);
+  --color-accent-ink: oklch(21% 0.012 38);
+  --color-accent-2: oklch(54% 0.165 29);
+  --color-focus: oklch(54% 0.17 30);
+  --color-cotton: oklch(98.8% 0.0045 80);
+  --color-desk: oklch(94.3% 0.008 64);
+  --color-print: oklch(23% 0.012 38);
+  --color-board: oklch(22% 0.011 40);
+  --color-board-type: oklch(96.5% 0.006 70);
+  --color-paid: oklch(55.5% 0.15 33);
+  --color-error: oklch(52% 0.19 27);
+  --color-success: oklch(50% 0.12 150);
+
+  --font-display:
+    var(--font-general-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-general-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: var(--font-geist-mono), ui-monospace, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem;
+  --text-display: 1.728rem;
+  --text-section: 1.2rem;
+  --text-title: 1rem;
+  --text-lead: 1rem;
+
+  --spacing-3xs: 2px;
+  --spacing-2xs: 4px;
+  --spacing-xs: 8px;
+  --spacing-sm: 12px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 40px;
+  --spacing-2xl: 64px;
+  --spacing-3xl: 96px;
+  --spacing-4xl: 144px;
+
+  --radius-card: 8px;
+  --radius-input: 6px;
+  --radius-pill: 999px;
+  --radius-stock: 8px;
+
+  --shadow-card: 0 1px 2px oklch(20% 0.01 35 / 0.05);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+:root {
+  color-scheme: light;
+
+  --container: 1440px;
+  --gutter: 64px;
+  --gap-columns: 32px;
+  --rule-hair: 1px;
+
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  --shade: 32% 0.03 50;
+  --lit: 100% 0.005 80;
+  --deep: 7% 0.01 40;
+
+  --tracking-display: -0.03em;
+  --display-weight: 600;
+
+  --edge-stock:
+    inset 0 1px 0 oklch(var(--lit) / 0.9),
+    inset 0 -1px 0 oklch(var(--shade) / 0.07),
+    0 0 0 0.5px oklch(var(--shade) / 0.22), 0 1px 0 oklch(var(--shade) / 0.12);
+  --cast-stock: 6px 5px 10px -6px oklch(var(--shade) / 0.3);
+  --cast-stock-lift: 12px 10px 18px -8px oklch(var(--shade) / 0.3);
+  --press-groove:
+    inset 1px 1.5px 2px oklch(var(--shade) / 0.16),
+    inset -1px -1px 0 oklch(var(--lit) / 0.9),
+    0 0 0 0.5px oklch(var(--shade) / 0.2);
+}
+
+@media (max-width: 60rem) {
+  :root {
+    --gutter: 24px;
+  }
+}
+
+@media (max-width: 40rem) {
+  :root {
+    --gutter: 16px;
+    --gap-columns: 16px;
+  }
+}
+
+/* Element defaults, from `hallmark/base.css`. */
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  html {
+    scrollbar-color: var(--color-muted) var(--color-paper);
+    scroll-padding-top: var(--spacing-3xl);
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: var(--text-md);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    caret-color: var(--color-accent);
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-accent) 22%, transparent);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  a {
+    color: inherit;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.16em;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-synthesis: none;
+    letter-spacing: var(--tracking-display);
+    line-height: 1.05;
+    overflow-wrap: break-word;
+    min-width: 0;
+    text-wrap: balance;
+  }
+
+  h1 {
+    max-width: 20ch;
+    font-size: var(--text-display);
+  }
+
+  h2 {
+    max-width: 30ch;
+    font-size: var(--text-section);
+  }
+
+  h3 {
+    max-width: 40ch;
+    font-size: var(--text-title);
+    line-height: 1.2;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}
+
+@utility container-page {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+/* Numbers that have to line up in a column. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The prototype's two layered treatments. Utilities rather than tokens
+ * because each is a composition of several, and the alternative is the same
+ * `style={{ boxShadow: "var(--edge-stock), var(--cast-stock)" }}` string
+ * copied into every component that wants a card.
+ */
+@utility shadow-stock {
+  box-shadow: var(--edge-stock), var(--cast-stock);
+}
+
+@utility shadow-stock-lift {
+  box-shadow: var(--edge-stock), var(--cast-stock-lift);
+}
+
+@utility shadow-groove {
+  box-shadow: var(--press-groove);
+}

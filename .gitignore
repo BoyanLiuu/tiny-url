@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# fonts (ITF licence allows self-hosting, not redistribution) — `pnpm fonts`
+/src/assets/fonts/
