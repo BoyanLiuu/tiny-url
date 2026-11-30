@@ -112,6 +112,33 @@ describe("the errors every screen has to render", () => {
     );
   });
 
+  it("refuses an alias shorter than the three characters §4 specifies", async () => {
+    await expectApiError(
+      createLink({ url: "https://example.com/a", slug: "ab" }),
+      "invalid-alias",
+    );
+  });
+
+  it("refuses an alias longer than the thirty-two §4 specifies", async () => {
+    await expectApiError(
+      createLink({ url: "https://example.com/a", slug: "a".repeat(33) }),
+      "invalid-alias",
+    );
+  });
+
+  it("accepts an alias at each end of the specified range", async () => {
+    const shortest = await createLink({
+      url: "https://example.com/a",
+      slug: "abc",
+    });
+    const longest = await createLink({
+      url: "https://example.com/b",
+      slug: "a".repeat(32),
+    });
+    expect(shortest.slug).toBe("abc");
+    expect(longest.slug).toHaveLength(32);
+  });
+
   it("refuses a reserved alias", async () => {
     await expectApiError(
       createLink({ url: "https://example.com/a", slug: "dashboard" }),

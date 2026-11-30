@@ -15,6 +15,7 @@ import { ApiError } from "@/lib/api/types";
 export const RESERVED_SLUGS = new Set([
   "api",
   "dashboard",
+  "login",
   "sign-in",
   "sign-up",
   "_next",
@@ -36,7 +37,8 @@ const PRIVATE_HOST_PATTERNS = [
   /\.internal$/i,
 ];
 
-const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+/** ARCHITECTURE §4 specifies this exactly: `^[a-zA-Z0-9_-]{3,32}$`. */
+const SLUG_PATTERN = /^[A-Za-z0-9_-]{3,32}$/;
 
 export const assertValidDestination = (raw: string, ownHost: string): URL => {
   let url: URL;
@@ -53,7 +55,7 @@ export const assertValidDestination = (raw: string, ownHost: string): URL => {
   if (PRIVATE_HOST_PATTERNS.some((pattern) => pattern.test(url.hostname))) {
     throw new ApiError(
       "private-address",
-      "That address is private, so the link would be dead for everyone else.",
+      "Private and local addresses can’t be shortened.",
     );
   }
 
@@ -71,11 +73,14 @@ export const assertValidAlias = (alias: string) => {
   if (!SLUG_PATTERN.test(alias)) {
     throw new ApiError(
       "invalid-alias",
-      "An alias can use letters, numbers, hyphens and underscores.",
+      "Use 3 to 32 letters, numbers, hyphens or underscores.",
     );
   }
 
   if (RESERVED_SLUGS.has(alias.toLowerCase())) {
-    throw new ApiError("alias-reserved", `"${alias}" is reserved.`);
+    throw new ApiError(
+      "alias-reserved",
+      `“${alias}” is reserved. Pick another alias.`,
+    );
   }
 };
