@@ -20,11 +20,18 @@ import {
   type CreateLinkResult,
   type Link,
   type LinkPage,
+  type LinkQuery,
   type LinkRange,
+  type LinkStatusFilter,
   type Stats,
   type UpdateLinkInput,
 } from "@/lib/api/types";
-import { assertValidAlias, assertValidDestination } from "@/lib/links/validate";
+import {
+  assertValidAlias,
+  assertValidDestination,
+  normaliseTitle,
+} from "@/lib/links/validate";
+import { linkStatus } from "@/lib/links/status";
 
 export const MOCK_HOST = "tiny-url.vercel.app";
 
@@ -75,6 +82,7 @@ const seed = (): Link[] => [
   {
     id: "lnk_1",
     slug: "Xk3pQ9a",
+    title: "EXPLAIN ANALYZE notes",
     // 791 characters, a real Google search URL with its session parameters
     // stripped. Length is the point: a 31-character destination never
     // reveals a truncation bug in the list, the detail page or the edit field.
@@ -89,6 +97,7 @@ const seed = (): Link[] => [
   {
     id: "lnk_2",
     slug: "launch",
+    title: "Launch post",
     destinationUrl: "https://example.com/blog/launching-the-thing",
     clerkUserId: MOCK_OWNER_ID,
     isActive: true,
@@ -99,6 +108,7 @@ const seed = (): Link[] => [
   {
     id: "lnk_3",
     slug: "b2Wm7Lq",
+    title: "Getting started guide",
     destinationUrl: "https://example.com/docs/getting-started",
     clerkUserId: MOCK_OWNER_ID,
     isActive: false,
@@ -109,6 +119,7 @@ const seed = (): Link[] => [
   {
     id: "lnk_4",
     slug: "zR8vT2c",
+    title: null,
     destinationUrl: "https://example.com/promo/spring",
     clerkUserId: MOCK_OWNER_ID,
     isActive: true,
@@ -119,6 +130,7 @@ const seed = (): Link[] => [
   {
     id: "lnk_5",
     slug: "n4Jd6Kp",
+    title: "Talk: indexes and you",
     destinationUrl: "https://example.com/talks/indexes-and-you",
     clerkUserId: MOCK_OWNER_ID,
     isActive: true,
@@ -200,6 +212,7 @@ export const mockCreateLink = async (
         ? input.slug
         : generateSlug(),
     destinationUrl: url.toString(),
+    title: normaliseTitle(input.title),
     clerkUserId: settings.signedIn ? MOCK_OWNER_ID : null,
     isActive: true,
     expiresAt,
@@ -211,19 +224,51 @@ export const mockCreateLink = async (
   return { slug: link.slug, shortUrl: `https://${MOCK_HOST}/${link.slug}` };
 };
 
-export const mockListLinks = async (
+/** `q` matches title, slug and destination, per ARCHITECTURE §7. */
+const matchesQuery = (link: Link, q: string) => {
+  const needle = q.trim().toLowerCase();
+  if (needle === "") return true;
+
+  return [link.title ?? "", link.slug, link.destinationUrl].some((field) =>
+    field.toLowerCase().includes(needle),
+  );
+};
+
+/** "Ended" is anything a visitor can no longer follow, whatever stopped it. */
+const matchesStatus = (link: Link, status: LinkStatusFilter) => {
+  if (status === "all") return true;
+  const state = linkStatus(link);
+  const live = state === "live" || state === "expiring";
+  return status === "live" ? live : !live;
+};
+
+export const mockListLinks = async ({
   page = 1,
   pageSize = 20,
-): Promise<LinkPage> => {
+  q = "",
+  status = "all",
+}: LinkQuery = {}): Promise<LinkPage> => {
   await pause();
   if (settings.failure === "list") throw unavailable();
 
+  // The chips count every link the search matches, not the page on screen, so
+  // they are computed before the status filter and before pagination.
+  const searched = store.filter((link) => matchesQuery(link, q));
+  const counts: Record<LinkStatusFilter, number> = {
+    all: searched.length,
+    live: searched.filter((link) => matchesStatus(link, "live")).length,
+    ended: searched.filter((link) => matchesStatus(link, "ended")).length,
+  };
+
+  const matching = searched.filter((link) => matchesStatus(link, status));
   const start = (page - 1) * pageSize;
+
   return {
-    links: store.slice(start, start + pageSize),
+    links: matching.slice(start, start + pageSize),
     page,
     pageSize,
-    totalLinks: store.length,
+    totalLinks: matching.length,
+    counts,
   };
 };
 
@@ -258,6 +303,7 @@ export const mockUpdateLink = async (
   const updated: Link = {
     ...link,
     destinationUrl,
+    title: input.title === undefined ? link.title : normaliseTitle(input.title),
     isActive: input.isActive ?? link.isActive,
     expiresAt: input.expiresAt === undefined ? link.expiresAt : input.expiresAt,
   };

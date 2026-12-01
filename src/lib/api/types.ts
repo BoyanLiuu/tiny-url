@@ -9,10 +9,18 @@
 export type LinkRange = "24h" | "7d" | "30d" | "all";
 
 /** One row of `links`, plus the click total the dashboard list shows. */
+/** ARCHITECTURE §3: chosen for the width of a table cell, not the column type. */
+export const TITLE_MAX_LENGTH = 30;
+
+/** The derived states a link can be filtered by. */
+export type LinkStatusFilter = "all" | "live" | "ended";
+
 export type Link = {
   id: string;
   slug: string;
   destinationUrl: string;
+  /** Null when never given one, which the list renders as an em dash. */
+  title: string | null;
   /** Null for anonymous links, which never acquire an owner. */
   clerkUserId: string | null;
   /** The owner's reversible off switch. Not a deletion marker. */
@@ -27,6 +35,7 @@ export type Link = {
 export type CreateLinkInput = {
   url: string;
   slug?: string;
+  title?: string | null;
   expiresAt?: string | null;
 };
 
@@ -37,15 +46,31 @@ export type CreateLinkResult = {
 
 export type UpdateLinkInput = {
   destinationUrl?: string;
+  /** Pass null to clear it; omit to leave it alone. */
+  title?: string | null;
   isActive?: boolean;
   expiresAt?: string | null;
+};
+
+export type LinkQuery = {
+  page?: number;
+  pageSize?: number;
+  /** Matches title, slug and destination. */
+  q?: string;
+  status?: LinkStatusFilter;
 };
 
 export type LinkPage = {
   links: Link[];
   page: number;
   pageSize: number;
+  /** Rows matching the current query, which is what pagination counts. */
   totalLinks: number;
+  /**
+   * Counts for the filter chips. They cover every link the search matches,
+   * not the page on screen, which is why the server answers them.
+   */
+  counts: Record<LinkStatusFilter, number>;
 };
 
 /** One breakdown table: referrers, countries, devices, operating systems, browsers. */
@@ -80,6 +105,7 @@ export type Stats = {
 export type ApiErrorCode =
   | "invalid-url"
   | "invalid-alias"
+  | "title-too-long"
   | "private-address"
   | "self-reference"
   | "alias-taken"
@@ -92,6 +118,7 @@ export type ApiErrorCode =
 const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
   "invalid-url": 400,
   "invalid-alias": 400,
+  "title-too-long": 400,
   "private-address": 400,
   "self-reference": 400,
   "alias-taken": 409,

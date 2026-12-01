@@ -20,6 +20,7 @@ import type {
   CreateLinkResult,
   Link,
   LinkPage,
+  LinkQuery,
   LinkRange,
   Stats,
   UpdateLinkInput,
@@ -29,13 +30,11 @@ import type {
 export const createLink = (input: CreateLinkInput): Promise<CreateLinkResult> =>
   mockCreateLink(input);
 
-/** `GET /api/links?page=&sort=` — session required. */
-export const listLinks = (
-  page?: number,
-  pageSize?: number,
-): Promise<LinkPage> => mockListLinks(page, pageSize);
+/** `GET /api/links?page=&sort=&q=&status=` — session required. */
+export const listLinks = (query?: LinkQuery): Promise<LinkPage> =>
+  mockListLinks(query);
 
-/** Part of the list response in the real API; its own call while the mock stands in. */
+/** `GET /api/links/:id` — session required. 404 when it is not yours, never 403. */
 export const getLink = (id: string): Promise<Link> => mockGetLink(id);
 
 /** `PATCH /api/links/:id` — session required, and rejects a cross-origin request. */

@@ -14,7 +14,11 @@ import {
   listLinks,
   updateLink,
 } from "@/lib/api/links";
-import { type ApiErrorCode, isApiError } from "@/lib/api/types";
+import {
+  type ApiErrorCode,
+  isApiError,
+  TITLE_MAX_LENGTH,
+} from "@/lib/api/types";
 
 /** Latency is the point of the mock, but not of these tests. */
 beforeEach(() => {
@@ -260,5 +264,150 @@ describe("the states the design file draws", () => {
     const started = Date.now();
     await listLinks();
     expect(Date.now() - started).toBeGreaterThanOrEqual(25);
+  });
+});
+
+describe("titles", () => {
+  it("stores a title given at creation", async () => {
+    await createLink({ url: "https://example.com/a", title: "Launch notes" });
+    const { links } = await listLinks();
+    expect(links[0].title).toBe("Launch notes");
+  });
+
+  it("leaves a link untitled when none is given", async () => {
+    await createLink({ url: "https://example.com/a" });
+    const { links } = await listLinks();
+    expect(links[0].title).toBeNull();
+  });
+
+  it("treats a whitespace-only title as no title", async () => {
+    await createLink({ url: "https://example.com/a", title: "   " });
+    const { links } = await listLinks();
+    expect(links[0].title).toBeNull();
+  });
+
+  it("accepts a title at the cap and refuses one past it", async () => {
+    const atCap = "x".repeat(TITLE_MAX_LENGTH);
+    await createLink({ url: "https://example.com/a", title: atCap });
+    const { links } = await listLinks();
+    expect(links[0].title).toBe(atCap);
+
+    await expectApiError(
+      createLink({
+        url: "https://example.com/b",
+        title: "x".repeat(TITLE_MAX_LENGTH + 1),
+      }),
+      "title-too-long",
+    );
+  });
+
+  it("accepts a title that only exceeds the cap through trailing space", async () => {
+    const padded = `${"x".repeat(TITLE_MAX_LENGTH)}    `;
+    await createLink({ url: "https://example.com/a", title: padded });
+    const { links } = await listLinks();
+    expect(links[0].title).toHaveLength(TITLE_MAX_LENGTH);
+  });
+
+  it("can set, change and clear a title through update", async () => {
+    await updateLink("lnk_4", { title: "Spring promo" });
+    expect((await listLinks()).links.find((l) => l.id === "lnk_4")?.title).toBe(
+      "Spring promo",
+    );
+
+    await updateLink("lnk_4", { title: null });
+    expect(
+      (await listLinks()).links.find((l) => l.id === "lnk_4")?.title,
+    ).toBeNull();
+  });
+
+  it("leaves the title alone when update omits it", async () => {
+    await updateLink("lnk_1", { isActive: false });
+    expect((await listLinks()).links.find((l) => l.id === "lnk_1")?.title).toBe(
+      "EXPLAIN ANALYZE notes",
+    );
+  });
+
+  it("ships one untitled fixture, so the em-dash row is reachable", async () => {
+    const { links } = await listLinks();
+    expect(links.filter((link) => link.title === null)).toHaveLength(1);
+  });
+});
+
+describe("search and filtering, answered by the server", () => {
+  it("matches on title", async () => {
+    const { links } = await listLinks({ q: "EXPLAIN" });
+    expect(links).toHaveLength(1);
+    expect(links[0].id).toBe("lnk_1");
+  });
+
+  it("matches on alias", async () => {
+    const { links } = await listLinks({ q: "launch" });
+    expect(links.map((link) => link.slug)).toContain("launch");
+  });
+
+  it("matches on destination", async () => {
+    const { links } = await listLinks({ q: "google.com" });
+    expect(links).toHaveLength(1);
+  });
+
+  it("is case-insensitive", async () => {
+    const upper = await listLinks({ q: "EXPLAIN ANALYZE" });
+    const lower = await listLinks({ q: "explain analyze" });
+    expect(lower.links).toEqual(upper.links);
+  });
+
+  it("returns nothing for a term that matches nothing", async () => {
+    const { links, totalLinks } = await listLinks({ q: "zzzzz" });
+    expect(links).toEqual([]);
+    expect(totalLinks).toBe(0);
+  });
+
+  it("splits live from ended, counting expired and paused as ended", async () => {
+    const live = await listLinks({ status: "live" });
+    const ended = await listLinks({ status: "ended" });
+
+    expect(live.links.map((link) => link.id).sort()).toEqual([
+      "lnk_1",
+      "lnk_2",
+      "lnk_5",
+    ]);
+    expect(ended.links.map((link) => link.id).sort()).toEqual([
+      "lnk_3",
+      "lnk_4",
+    ]);
+  });
+
+  it("counts every match for the chips, not just the page on screen", async () => {
+    const { counts, links } = await listLinks({ pageSize: 2 });
+
+    expect(links).toHaveLength(2);
+    expect(counts.all).toBe(5);
+    expect(counts.live + counts.ended).toBe(counts.all);
+  });
+
+  it("keeps every chip's count while one chip is selected", async () => {
+    // The point of the chips is to show what the other filters would give you.
+    // Counting after the status filter makes the unselected ones read zero.
+    const { links, counts } = await listLinks({ status: "live" });
+
+    expect(links).toHaveLength(3);
+    expect(counts.live).toBe(3);
+    expect(counts.ended).toBe(2);
+    expect(counts.all).toBe(5);
+  });
+
+  it("narrows the chip counts to the search, not to the whole table", async () => {
+    const { counts } = await listLinks({ q: "example.com" });
+    expect(counts.all).toBeLessThan(5);
+    expect(counts.live + counts.ended).toBe(counts.all);
+  });
+
+  it("paginates whatever the filters left", async () => {
+    const first = await listLinks({ status: "live", page: 1, pageSize: 2 });
+    const second = await listLinks({ status: "live", page: 2, pageSize: 2 });
+
+    expect(first.links).toHaveLength(2);
+    expect(second.links).toHaveLength(1);
+    expect(first.totalLinks).toBe(3);
   });
 });

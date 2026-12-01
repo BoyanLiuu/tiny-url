@@ -11,6 +11,7 @@ const linkWith = (overrides: Partial<Link>): Link => ({
   id: "lnk_1",
   slug: "Xk3pQ9a",
   destinationUrl: "https://example.com/a",
+  title: null,
   clerkUserId: "user_mock_owner",
   isActive: true,
   expiresAt: null,

@@ -9,7 +9,7 @@
  * a UX guard rather than an SSRF defence.
  */
 
-import { ApiError } from "@/lib/api/types";
+import { ApiError, TITLE_MAX_LENGTH } from "@/lib/api/types";
 
 /** Reserved first path segments. A link here would shadow a real route. */
 export const RESERVED_SLUGS = new Set([
@@ -67,6 +67,29 @@ export const assertValidDestination = (raw: string, ownHost: string): URL => {
   }
 
   return url;
+};
+
+/**
+ * Returns the title to store, or null when there is nothing to store.
+ *
+ * Trimming before measuring matters: a title of 30 spaces is not a title, and
+ * one that only exceeds the cap because of trailing whitespace should be
+ * accepted rather than refused on a character the user cannot see.
+ */
+export const normaliseTitle = (title: string | null | undefined) => {
+  if (title === null || title === undefined) return null;
+
+  const trimmed = title.trim();
+  if (trimmed === "") return null;
+
+  if (trimmed.length > TITLE_MAX_LENGTH) {
+    throw new ApiError(
+      "title-too-long",
+      `A title can be up to ${TITLE_MAX_LENGTH} characters.`,
+    );
+  }
+
+  return trimmed;
 };
 
 export const assertValidAlias = (alias: string) => {

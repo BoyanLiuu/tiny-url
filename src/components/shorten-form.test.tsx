@@ -58,6 +58,22 @@ describe("a successful shorten", () => {
   });
 });
 
+describe("while it is submitting", () => {
+  it("marks the form busy, which a label change alone does not announce", async () => {
+    configureMock({ latencyMs: 120 });
+    const { input, submit } = renderForm();
+
+    await userEvent.type(input, "https://example.com/a");
+    const form = input.closest("form");
+    expect(form).toHaveAttribute("aria-busy", "false");
+
+    await userEvent.click(submit);
+    expect(form).toHaveAttribute("aria-busy", "true");
+
+    await waitFor(() => expect(form).toHaveAttribute("aria-busy", "false"));
+  });
+});
+
 describe("the errors the design draws", () => {
   it("asks for an address when the field is empty, without calling the API", async () => {
     const { onShortened, submit } = renderForm();

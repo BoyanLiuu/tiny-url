@@ -47,7 +47,15 @@ export const ShortenForm = ({
   const invalid = message !== null;
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-2xs">
+    // `aria-busy` is what announces the wait. Swapping the button's label to
+    // "Shortening…" is visible but not reliably spoken, so on its own it tells
+    // a screen-reader user nothing happened.
+    <form
+      onSubmit={submit}
+      noValidate
+      aria-busy={shorten.isPending}
+      className="flex flex-col gap-2xs"
+    >
       <label htmlFor="long-url" className="sr-only">
         Long link
       </label>
