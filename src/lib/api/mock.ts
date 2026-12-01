@@ -75,7 +75,11 @@ const seed = (): Link[] => [
   {
     id: "lnk_1",
     slug: "Xk3pQ9a",
-    destinationUrl: "https://example.com/newsletter/issue-41",
+    // 791 characters, a real Google search URL with its session parameters
+    // stripped. Length is the point: a 31-character destination never
+    // reveals a truncation bug in the list, the detail page or the edit field.
+    destinationUrl:
+      "https://www.google.com/search?q=what+is+url+shortener&oq=what+is+url+shortener&gs_lp=Egdnd3Mtd2l6IhV3aGF0IGlzIHVybCBzaG9ydGVuZXIyBRAAGIAEMggQABiABBi0BzIFEAAYgAQyBRAAGIAEMgYQABgWGB4yBhAAGBYYHjIGEAAYFhgeMgYQABgWGB4yBhAAGBYYHjIGEAAYFhgeSNVLUDpYkkpwDngAkAEAmAF4oAGtCqoBBDI1LjG4AQPIAQD4AQGYAiigAqwLqAIKwgINECMYgAQYigUY6gIYJ8ICBxAjGOoCGCfCAgQQIxgnwgIKEAAYgAQYigUYQ8ICEBAAGIAEGIoFGEMYsQMYgwHCAgsQLhiABBixAxiDAcICERAuGIAEGLEDGIMBGMcBGNEDwgINEAAYgAQYigUYQxi0B8ICDRAjGKIHGJ4GGPAFGCfCAg0QABiABBiKBRhDGLEDwgIQEC4YgAQYigUYQxjHARjRA8ICERAAGIAEGIoFGLEDGIMBGLQHwgIUEC4YgAQYigUYsQMYgwEYxwEY0QPCAgsQABiABBixAxiDAcICCxAAGIAEGIoFGJECwgINECMY8AUYngYYogcYJ8ICFBAAGIAEGIoFGI0GGLEDGIMBGLQHwgIIEAAYgAQYsQPCAhEQABiABBiKBRiRAhixAxiDAZgDA_EFD8xpTZGvHTySBwQzOS4xoAfD4gGyBwQyNS4xuAeGC8IHBjEuMzEuOMgHUIAIAQ&sclient=gws-wiz",
     clerkUserId: MOCK_OWNER_ID,
     isActive: true,
     expiresAt: null,

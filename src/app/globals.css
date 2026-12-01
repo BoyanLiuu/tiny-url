@@ -47,6 +47,13 @@
   --text-xl: 1.44rem;
   --text-2xl: 1.728rem;
   --text-3xl: 2.074rem;
+  /* 4xl–7xl live in hallmark/app.css rather than tokens.css. The hero's
+   * heading is 7xl and the Live stamp is 4xl, so omitting them is what made
+   * the first build of the homepage render at half the designed scale. */
+  --text-4xl: 2.488rem;
+  --text-5xl: 2.986rem;
+  --text-6xl: 3.583rem;
+  --text-7xl: 4.3rem;
   --text-display-s: 1.44rem;
   --text-display: 1.728rem;
   --text-section: 1.2rem;
