@@ -38,6 +38,16 @@ export const MOCK_HOST = "tiny-url.vercel.app";
 /** The signed-in owner every seeded link belongs to. Step 7 replaces this with Clerk. */
 export const MOCK_OWNER_ID = "user_mock_owner";
 
+/** The login the header prints. The design file's own placeholder account. */
+export const MOCK_OWNER_NAME = "samrivera";
+
+/**
+ * The same account's display name, which is the only thing the avatar's `SR`
+ * can come from — the login is one word, so initials taken from it read `SA`.
+ * Clerk's session carries both, and step 7 reads them from there.
+ */
+export const MOCK_OWNER_DISPLAY_NAME = "Sam Rivera";
+
 const ANONYMOUS_EXPIRY_DAYS = 30;
 const RATE_LIMIT_PER_MINUTE = 5;
 
@@ -260,7 +270,13 @@ export const mockListLinks = async ({
     ended: searched.filter((link) => matchesStatus(link, "ended")).length,
   };
 
-  const matching = searched.filter((link) => matchesStatus(link, status));
+  // `ORDER BY created_at DESC`, which §3's composite index exists to supply.
+  // Sorted here rather than left to insertion order: the seed is not in date
+  // order, so a list that only looks sorted because new links are prepended
+  // would have made the real query's ordering untested until step 4.
+  const matching = searched
+    .filter((link) => matchesStatus(link, status))
+    .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
   const start = (page - 1) * pageSize;
 
   return {
