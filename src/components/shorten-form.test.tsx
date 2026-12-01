@@ -9,11 +9,12 @@ import { configureMock, MOCK_HOST, resetMock } from "@/lib/api/mock";
 const RESTING_HELP =
   "http and https only. Private addresses and links to this site are refused.";
 
-const renderForm = () => {
-  const onShortened = vi.fn();
-  const client = new QueryClient({
+const renderForm = (
+  client = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
-  });
+  }),
+) => {
+  const onShortened = vi.fn();
 
   render(
     <QueryClientProvider client={client}>
@@ -27,6 +28,17 @@ const renderForm = () => {
     submit: screen.getByRole("button", { name: "Shorten" }),
   };
 };
+
+const LIST_KEY = ["links", { status: "all", q: "" }];
+
+const cachedEmptyList = (client: QueryClient) =>
+  client.setQueryData(LIST_KEY, {
+    links: [],
+    page: 1,
+    pageSize: 20,
+    totalLinks: 0,
+    counts: { all: 0, live: 0, ended: 0 },
+  });
 
 beforeEach(() => {
   resetMock();
@@ -152,5 +164,27 @@ describe("the errors the design draws", () => {
 
     expect(input).toHaveAttribute("aria-invalid", "false");
     expect(screen.getByText(RESTING_HELP)).toBeInTheDocument();
+  });
+});
+
+describe("the dashboard afterwards", () => {
+  it("leaves the cached list stale, so a link made here is on it", async () => {
+    // Signed in, this form is the quickest way to make a link, and the
+    // dashboard caches its list for half a minute — long enough to go and
+    // look at a list the new link was missing from.
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { staleTime: 30_000 },
+        mutations: { retry: false },
+      },
+    });
+    cachedEmptyList(client);
+
+    const { input, submit, onShortened } = renderForm(client);
+    await userEvent.type(input, "https://example.com/from-the-homepage");
+    await userEvent.click(submit);
+
+    await waitFor(() => expect(onShortened).toHaveBeenCalled());
+    expect(client.getQueryState(LIST_KEY)?.isInvalidated).toBe(true);
   });
 });

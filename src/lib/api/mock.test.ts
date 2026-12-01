@@ -10,6 +10,7 @@ import {
 import {
   createLink,
   deleteLink,
+  getLink,
   getStats,
   listLinks,
   updateLink,
@@ -17,6 +18,7 @@ import {
 import {
   type ApiErrorCode,
   isApiError,
+  isValidationError,
   TITLE_MAX_LENGTH,
 } from "@/lib/api/types";
 
@@ -212,6 +214,99 @@ describe("update and delete", () => {
 
   it("reports a missing link rather than resolving", async () => {
     await expectApiError(deleteLink("lnk_nope"), "not-found");
+  });
+
+  it("lets an expired link be edited without touching its expiry", async () => {
+    // `lnk_4` expired two days ago. An edit screen is filled from the link it
+    // is editing, so it sends that expiry straight back — re-judging it as
+    // "must be in the future" made a link unsaveable exactly once it had
+    // expired, complaining about a field nobody touched.
+    const expired = await getLink("lnk_4");
+    const updated = await updateLink("lnk_4", {
+      title: "Spring promo, retired",
+      expiresAt: expired.expiresAt,
+    });
+
+    expect(updated.title).toBe("Spring promo, retired");
+    expect(updated.expiresAt).toBe(expired.expiresAt);
+  });
+
+  it("still refuses an expiry moved into the past", async () => {
+    await expectApiError(
+      updateLink("lnk_1", { expiresAt: "2020-01-01" }),
+      "invalid-expiry",
+    );
+  });
+
+  it("reports an update's field failures the way creation does", async () => {
+    // The edit screen is the create screen in the design, so it has to be
+    // able to show every field at once from the same error shape.
+    const error = await updateLink("lnk_1", {
+      destinationUrl: "http://127.0.0.1:3000",
+      expiresAt: "2020-01-01",
+    }).catch((caught: unknown) => caught);
+
+    expect(isValidationError(error)).toBe(true);
+    expect(
+      isValidationError(error) ? error.issues.map((issue) => issue.field) : [],
+    ).toEqual(["url", "expiresAt"]);
+  });
+
+  it("clears an expiry when one is sent as null", async () => {
+    const updated = await updateLink("lnk_2", { expiresAt: null });
+    expect(updated.expiresAt).toBeNull();
+  });
+
+  it("refuses a moment earlier today on a link that expires tonight", async () => {
+    // Keyed on the day alone, "same day" forgave this and stored an expiry
+    // in the past, killing a link its owner was extending.
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+    const created = await createLink({
+      url: "https://example.com/today-only",
+      expiresAt: endOfToday.toISOString(),
+    });
+    const link = (await listLinks()).links.find(
+      (candidate) => candidate.slug === created.slug,
+    );
+
+    const thisMorning = new Date();
+    thisMorning.setHours(0, 0, 0, 0);
+    await expectApiError(
+      updateLink(link!.id, { expiresAt: thisMorning.toISOString() }),
+      "invalid-expiry",
+    );
+  });
+
+  it("refuses a destination Safe Browsing would flag on an edit too", async () => {
+    // Checking only creation leaves the obvious way around it: make a link to
+    // somewhere harmless, then point it wherever you wanted.
+    await expectApiError(
+      updateLink("lnk_1", { destinationUrl: "https://malware.example.com/x" }),
+      "unsafe-destination",
+    );
+  });
+
+  it("extends a link to the end of the day it already expires on", async () => {
+    // `lnk_2` expires at a mid-afternoon instant four days out. Picking that
+    // same date means "run to the end of it" — treating an unchanged day as
+    // nothing to do saved successfully and changed nothing.
+    const before = await getLink("lnk_2");
+    const day = new Date(before.expiresAt!);
+    const endOfThatDay = new Date(
+      day.getFullYear(),
+      day.getMonth(),
+      day.getDate(),
+      23,
+      59,
+      59,
+      999,
+    ).toISOString();
+
+    const updated = await updateLink("lnk_2", { expiresAt: endOfThatDay });
+
+    expect(updated.expiresAt).toBe(endOfThatDay);
+    expect(updated.expiresAt).not.toBe(before.expiresAt);
   });
 });
 

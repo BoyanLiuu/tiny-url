@@ -14,8 +14,10 @@ import {
   type CreateLinkInput,
   type FieldIssue,
   isApiError,
+  type Link,
   type LinkField,
   TITLE_MAX_LENGTH,
+  type UpdateLinkInput,
 } from "@/lib/api/types";
 
 /** Reserved first path segments. A link here would shadow a real route. */
@@ -102,41 +104,147 @@ export const normaliseTitle = (title: string | null | undefined) => {
   return trimmed;
 };
 
+/** What `<input type="date">` submits: a calendar date with no time in it. */
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 /**
  * Returns the expiry to store, or null for "never stops".
  *
- * A date in the past is refused on both forms rather than treated as "end it
- * now": `is_active` already exists as the reversible off switch, and a link
- * that arrives already expired is far more likely to be a typo in the year
- * than an intention.
+ * **A date with no time is a day in the viewer's calendar, not an instant.**
+ * `new Date("2026-12-25")` is midnight *UTC*, which is the 24th in the
+ * Americas, and two bugs came out of that single assumption: picking tomorrow
+ * was refused as past west of UTC, and the day that was stored read back a day
+ * earlier in the list than the one typed into the form. So the parts are
+ * parsed into a local date, and the day ends when it ends where the user is.
  *
- * The input is a date with no time, so it is compared by date. Setting today
- * is refused too — it would expire at midnight that has already passed.
+ * Today is allowed, and means tonight. A date already gone is refused rather
+ * than treated as "end it now": `is_active` is the switch for that, and a link
+ * arriving already expired is far more likely a typo in the year.
+ *
+ * A full timestamp passes through as the instant it already is — `expires_at`
+ * is a timestamp in §3, so a value read back out of the database and sent
+ * again must not be reinterpreted as a calendar day.
+ *
+ * **"Locally" is the process's zone, which is why the browser converts before
+ * sending.** At step 6 this same function runs in a Vercel function at UTC,
+ * where "the day the user meant" is not knowable from the date alone: an LA
+ * evening is already tomorrow there. `instantFromDateInput` below is what the
+ * form calls, so the wire carries an instant and the server never has to
+ * guess. The date-only branch here stays for a hand-written API call, where
+ * resolving in the server's zone is a stated approximation rather than a
+ * silent one.
+ *
+ * `allowPast` exists for one case, and `collectUpdateIssues` explains it: an
+ * expiry already gone, re-sent for the same day it already names.
  */
 export const normaliseExpiry = (
   expiresAt: string | null | undefined,
   now = new Date(),
+  { allowPast = false }: { allowPast?: boolean } = {},
 ) => {
-  if (expiresAt === null || expiresAt === undefined || expiresAt === "") {
+  if (
+    expiresAt === null ||
+    expiresAt === undefined ||
+    expiresAt.trim() === ""
+  ) {
     return null;
   }
 
-  const date = new Date(expiresAt);
+  const raw = expiresAt.trim();
+  const parts = DATE_ONLY.exec(raw);
+  const date = parts === null ? new Date(raw) : endOfLocalDay(parts);
+
   if (Number.isNaN(date.getTime())) {
     throw new ApiError("invalid-expiry", "That is not a date.");
   }
 
-  const endOfToday = new Date(now);
-  endOfToday.setHours(23, 59, 59, 999);
-
-  if (date.getTime() <= endOfToday.getTime()) {
+  if (!allowPast && date.getTime() <= now.getTime()) {
     throw new ApiError(
       "invalid-expiry",
-      "Pick a date after today, or leave it empty.",
+      "Pick today or a later date, or leave it empty.",
     );
   }
 
   return date.toISOString();
+};
+
+/**
+ * What the create and edit forms send for a date field: the instant that day
+ * ends where the person picking it is standing.
+ *
+ * Converted in the browser on purpose. The server cannot do it — it runs at
+ * UTC and a calendar date alone does not say whose calendar — and the wire
+ * format is a timestamp either way, per §3.
+ *
+ * A value the picker could not have produced is passed through untouched, so
+ * validation reports it rather than this quietly turning 31 February into
+ * 3 March on the way out.
+ */
+export const instantFromDateInput = (value: string) => {
+  const parts = DATE_ONLY.exec(value.trim());
+  if (parts === null) return value;
+
+  try {
+    return endOfLocalDay(parts).toISOString();
+  } catch {
+    return value;
+  }
+};
+
+/**
+ * The last millisecond of the given calendar day, locally. Also rejects a day
+ * that does not exist: `new Date(2026, 1, 31)` is silently 3 March, so the
+ * parts are read back to prove the date survived.
+ */
+const endOfLocalDay = (parts: RegExpExecArray) => {
+  const [year, month, day] = [
+    Number(parts[1]),
+    Number(parts[2]),
+    Number(parts[3]),
+  ];
+  const date = new Date(year, month - 1, day, 23, 59, 59, 999);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    throw new ApiError("invalid-expiry", "That is not a date.");
+  }
+
+  return date;
+};
+
+/** Whether an expiry has already passed. Null never stops, so it has not. */
+const hasExpired = (expiresAt: string | null, now = new Date()) =>
+  expiresAt !== null && new Date(expiresAt).getTime() <= now.getTime();
+
+/**
+ * Whether two expiries name the same day, locally — used to tell an expiry
+ * that was edited from one that a form merely sent back unchanged.
+ */
+export const sameExpiryDay = (
+  a: string | null | undefined,
+  b: string | null | undefined,
+) => {
+  if (a === null || a === undefined || b === null || b === undefined) {
+    return false;
+  }
+
+  const parse = (value: string) => {
+    const parts = DATE_ONLY.exec(value.trim());
+    return parts === null
+      ? new Date(value.trim())
+      : new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
+  };
+
+  const left = parse(a);
+  const right = parse(b);
+  if (Number.isNaN(left.getTime()) || Number.isNaN(right.getTime())) {
+    return false;
+  }
+
+  return left.toDateString() === right.toDateString();
 };
 
 export const assertValidAlias = (alias: string) => {
@@ -156,19 +264,10 @@ export const assertValidAlias = (alias: string) => {
 };
 
 /**
- * Runs every field rule and reports all of them, instead of stopping at the
- * first. The assertions above stay single-purpose and throwing; this gathers
- * what they say.
- *
- * It returns the issues rather than raising them, so a caller can add the
- * checks only it can make — whether an alias is already taken, what Safe
- * Browsing says about the destination — and raise one `ValidationError`
- * carrying the lot. Raising here would mean a reserved alias hid a taken one.
+ * Turns the throwing assertions above into collected issues: each `check`
+ * runs one of them and records what it said instead of stopping the pass.
  */
-export const collectCreateIssues = (
-  input: CreateLinkInput,
-  ownHost: string,
-) => {
+const collector = () => {
   const issues: FieldIssue[] = [];
 
   const check = <T>(field: LinkField, run: () => T): T | undefined => {
@@ -181,6 +280,24 @@ export const collectCreateIssues = (
     }
   };
 
+  return { issues, check };
+};
+
+/**
+ * Runs every field rule for a new link and reports all of them, instead of
+ * stopping at the first.
+ *
+ * It returns the issues rather than raising them, so a caller can add the
+ * checks only it can make — whether an alias is already taken, what Safe
+ * Browsing says about the destination — and raise one `ValidationError`
+ * carrying the lot. Raising here would mean a reserved alias hid a taken one.
+ */
+export const collectCreateIssues = (
+  input: CreateLinkInput,
+  ownHost: string,
+) => {
+  const { issues, check } = collector();
+
   const url = check("url", () => assertValidDestination(input.url, ownHost));
   const title = check("title", () => normaliseTitle(input.title));
   const expiresAt = check("expiresAt", () => normaliseExpiry(input.expiresAt));
@@ -189,4 +306,62 @@ export const collectCreateIssues = (
   if (alias !== "") check("slug", () => assertValidAlias(alias));
 
   return { issues, values: { url, title, alias, expiresAt } };
+};
+
+/**
+ * The same, for a change to an existing link. Every field is optional here —
+ * an absent key means "leave it alone", which is not the same as clearing it —
+ * so each value comes back as `undefined` when it was not sent.
+ *
+ * **An expiry that already passed is only refused when it names a new day.**
+ * An edit form is filled from the link it is editing, so an expired link sends
+ * its own expiry straight back; judging that again would make a link
+ * unsaveable precisely once it had expired, complaining about a field the user
+ * never touched.
+ *
+ * The same day is still re-normalised rather than kept as it was, because
+ * nothing in the payload distinguishes a field sent back untouched from one
+ * deliberately set to the day it already names — and for a link stored with a
+ * mid-afternoon expiry, the second of those means "run to the end of that
+ * day", which keeping the old instant would have silently dropped.
+ *
+ * The alias is absent because §7's `PATCH` cannot change it: the short address
+ * is the one thing a link cannot take back.
+ */
+export const collectUpdateIssues = (
+  input: UpdateLinkInput,
+  current: Link,
+  ownHost: string,
+) => {
+  const { issues, check } = collector();
+
+  // Held in a local so the narrowing survives into the closure. `?? ""` there
+  // read as a nullable field, which `destinationUrl` is not.
+  const destination = input.destinationUrl;
+  const url =
+    destination === undefined
+      ? undefined
+      : check("url", () => assertValidDestination(destination, ownHost));
+
+  const title =
+    input.title === undefined
+      ? undefined
+      : check("title", () => normaliseTitle(input.title));
+
+  const expiresAt =
+    input.expiresAt === undefined
+      ? undefined
+      : check("expiresAt", () =>
+          normaliseExpiry(input.expiresAt, new Date(), {
+            // Forgiven only where the stored expiry is itself already gone —
+            // the case this exists for. Keyed on the day alone it also
+            // forgave a *moment* earlier today on a link expiring tonight,
+            // which stored an expiry in the past and killed the link now.
+            allowPast:
+              hasExpired(current.expiresAt) &&
+              sameExpiryDay(input.expiresAt, current.expiresAt),
+          }),
+        );
+
+  return { issues, values: { url, title, expiresAt } };
 };

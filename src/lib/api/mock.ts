@@ -19,6 +19,7 @@ import {
   ValidationError,
   type CreateLinkInput,
   type CreateLinkResult,
+  type FieldIssue,
   type Link,
   type LinkPage,
   type LinkQuery,
@@ -27,12 +28,7 @@ import {
   type Stats,
   type UpdateLinkInput,
 } from "@/lib/api/types";
-import {
-  assertValidDestination,
-  collectCreateIssues,
-  normaliseExpiry,
-  normaliseTitle,
-} from "@/lib/links/validate";
+import { collectCreateIssues, collectUpdateIssues } from "@/lib/links/validate";
 import { linkStatus } from "@/lib/links/status";
 
 export const MOCK_HOST = "tiny-url.vercel.app";
@@ -177,6 +173,23 @@ const generateSlug = () => {
   return slug;
 };
 
+/**
+ * Stands in for the Safe Browsing lookup that lands at step 6.
+ *
+ * Run on every path that sets a destination, not only on creation: changing
+ * where an existing link points is the obvious way around a check that only
+ * guards the first one, and §7's `PATCH` takes a `destinationUrl`.
+ */
+const unsafeDestinationIssue = (url: URL | undefined): FieldIssue | null =>
+  url !== undefined && url.hostname.includes("malware")
+    ? {
+        field: "url",
+        code: "unsafe-destination",
+        message:
+          "Google reports that destination as unsafe, so it cannot be shortened.",
+      }
+    : null;
+
 export const mockCreateLink = async (
   input: CreateLinkInput,
 ): Promise<CreateLinkResult> => {
@@ -195,15 +208,8 @@ export const mockCreateLink = async (
 
   // Two checks the validator cannot make, appended so they are reported in the
   // same pass instead of one resubmit later.
-  if (url !== undefined && url.hostname.includes("malware")) {
-    // Stands in for the Safe Browsing lookup that lands at step 6.
-    issues.push({
-      field: "url",
-      code: "unsafe-destination",
-      message:
-        "Google reports that destination as unsafe, so it cannot be shortened.",
-    });
-  }
+  const unsafe = unsafeDestinationIssue(url);
+  if (unsafe !== null) issues.push(unsafe);
 
   if (alias !== "" && store.some((link) => link.slug === alias)) {
     issues.push({
@@ -214,6 +220,14 @@ export const mockCreateLink = async (
   }
 
   if (issues.length > 0) throw new ValidationError(issues);
+
+  // By here the destination parsed — a failure to parse is an issue, and
+  // issues were just thrown. The guard is for the type, and it throws rather
+  // than falling back to the raw input: storing an address nothing validated
+  // is the one outcome worse than a 500.
+  if (url === undefined) {
+    throw new Error("unreachable: a destination with no issue and no value");
+  }
 
   nextId += 1;
 
@@ -231,7 +245,7 @@ export const mockCreateLink = async (
     // The trimmed alias, which is also the value the rules were applied to.
     // Storing `input.slug` would keep whitespace nothing validated.
     slug: alias !== "" ? alias : generateSlug(),
-    destinationUrl: url === undefined ? input.url : url.toString(),
+    destinationUrl: url.toString(),
     title: title ?? null,
     clerkUserId: settings.signedIn ? MOCK_OWNER_ID : null,
     isActive: true,
@@ -321,20 +335,26 @@ export const mockUpdateLink = async (
     throw new ApiError("not-found", "That link does not exist.");
   }
 
-  const destinationUrl =
-    input.destinationUrl === undefined
-      ? link.destinationUrl
-      : assertValidDestination(input.destinationUrl, MOCK_HOST).toString();
+  // Collected and raised as one error, the same as creation: the edit screen
+  // is the create screen in the design, so it has to be able to report every
+  // field at once from the same shape.
+  const { issues, values } = collectUpdateIssues(input, link, MOCK_HOST);
+
+  const unsafe = unsafeDestinationIssue(values.url);
+  if (unsafe !== null) issues.push(unsafe);
+
+  if (issues.length > 0) throw new ValidationError(issues);
 
   const updated: Link = {
     ...link,
-    destinationUrl,
-    title: input.title === undefined ? link.title : normaliseTitle(input.title),
+    destinationUrl:
+      values.url === undefined ? link.destinationUrl : values.url.toString(),
+    title: input.title === undefined ? link.title : (values.title ?? null),
     isActive: input.isActive ?? link.isActive,
     expiresAt:
       input.expiresAt === undefined
         ? link.expiresAt
-        : normaliseExpiry(input.expiresAt),
+        : (values.expiresAt ?? null),
   };
 
   store = store.map((candidate) => (candidate.id === id ? updated : candidate));

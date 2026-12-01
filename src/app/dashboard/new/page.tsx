@@ -35,9 +35,12 @@ export default function NewLinkPage() {
             On the date you set, visitors see a page that says the link has
             ended and why, never a blank error.
           </p>
-          <NextLink href="/dashboard" className="text-sm underline">
-            See that page
-          </NextLink>
+          {/*
+           * The design offers a "See that page" link to the 410 screen. That
+           * screen lands with the redirect at step 5; until it does, the link
+           * would promise it and go to the list instead — and, being a client
+           * navigation, would take a half-filled form with it.
+           */}
         </aside>
       </div>
     </main>

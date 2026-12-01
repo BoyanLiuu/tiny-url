@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { createLink } from "@/lib/api/links";
@@ -18,6 +18,7 @@ export const ShortenForm = ({
 }: {
   onShortened: (shortUrl: string) => void;
 }) => {
+  const queryClient = useQueryClient();
   const [url, setUrl] = useState("");
   const [message, setMessage] = useState<string | null>(null);
 
@@ -26,6 +27,10 @@ export const ShortenForm = ({
     onSuccess: (result) => {
       setMessage(null);
       setUrl("");
+      // The dashboard's list is cached for half a minute, so a link made here
+      // was missing from it — the same gap the create screen had, and this
+      // form is signed-in users' quickest way to make one.
+      void queryClient.invalidateQueries({ queryKey: ["links"] });
       onShortened(result.shortUrl);
     },
     onError: (error) => {
