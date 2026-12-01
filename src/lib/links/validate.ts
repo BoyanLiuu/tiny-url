@@ -9,7 +9,14 @@
  * a UX guard rather than an SSRF defence.
  */
 
-import { ApiError, TITLE_MAX_LENGTH } from "@/lib/api/types";
+import {
+  ApiError,
+  type CreateLinkInput,
+  type FieldIssue,
+  isApiError,
+  type LinkField,
+  TITLE_MAX_LENGTH,
+} from "@/lib/api/types";
 
 /** Reserved first path segments. A link here would shadow a real route. */
 export const RESERVED_SLUGS = new Set([
@@ -45,7 +52,10 @@ export const assertValidDestination = (raw: string, ownHost: string): URL => {
   try {
     url = new URL(raw.trim());
   } catch {
-    throw new ApiError("invalid-url", "That is not a web address.");
+    throw new ApiError(
+      "invalid-url",
+      "That isn’t a full address. Start it with https://",
+    );
   }
 
   if (url.protocol !== "http:" && url.protocol !== "https:") {
@@ -92,6 +102,43 @@ export const normaliseTitle = (title: string | null | undefined) => {
   return trimmed;
 };
 
+/**
+ * Returns the expiry to store, or null for "never stops".
+ *
+ * A date in the past is refused on both forms rather than treated as "end it
+ * now": `is_active` already exists as the reversible off switch, and a link
+ * that arrives already expired is far more likely to be a typo in the year
+ * than an intention.
+ *
+ * The input is a date with no time, so it is compared by date. Setting today
+ * is refused too — it would expire at midnight that has already passed.
+ */
+export const normaliseExpiry = (
+  expiresAt: string | null | undefined,
+  now = new Date(),
+) => {
+  if (expiresAt === null || expiresAt === undefined || expiresAt === "") {
+    return null;
+  }
+
+  const date = new Date(expiresAt);
+  if (Number.isNaN(date.getTime())) {
+    throw new ApiError("invalid-expiry", "That is not a date.");
+  }
+
+  const endOfToday = new Date(now);
+  endOfToday.setHours(23, 59, 59, 999);
+
+  if (date.getTime() <= endOfToday.getTime()) {
+    throw new ApiError(
+      "invalid-expiry",
+      "Pick a date after today, or leave it empty.",
+    );
+  }
+
+  return date.toISOString();
+};
+
 export const assertValidAlias = (alias: string) => {
   if (!SLUG_PATTERN.test(alias)) {
     throw new ApiError(
@@ -106,4 +153,40 @@ export const assertValidAlias = (alias: string) => {
       `“${alias}” is reserved. Pick another alias.`,
     );
   }
+};
+
+/**
+ * Runs every field rule and reports all of them, instead of stopping at the
+ * first. The assertions above stay single-purpose and throwing; this gathers
+ * what they say.
+ *
+ * It returns the issues rather than raising them, so a caller can add the
+ * checks only it can make — whether an alias is already taken, what Safe
+ * Browsing says about the destination — and raise one `ValidationError`
+ * carrying the lot. Raising here would mean a reserved alias hid a taken one.
+ */
+export const collectCreateIssues = (
+  input: CreateLinkInput,
+  ownHost: string,
+) => {
+  const issues: FieldIssue[] = [];
+
+  const check = <T>(field: LinkField, run: () => T): T | undefined => {
+    try {
+      return run();
+    } catch (error) {
+      if (!isApiError(error)) throw error;
+      issues.push({ field, code: error.code, message: error.message });
+      return undefined;
+    }
+  };
+
+  const url = check("url", () => assertValidDestination(input.url, ownHost));
+  const title = check("title", () => normaliseTitle(input.title));
+  const expiresAt = check("expiresAt", () => normaliseExpiry(input.expiresAt));
+
+  const alias = input.slug?.trim() ?? "";
+  if (alias !== "") check("slug", () => assertValidAlias(alias));
+
+  return { issues, values: { url, title, alias, expiresAt } };
 };

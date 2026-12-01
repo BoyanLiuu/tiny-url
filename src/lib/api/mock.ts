@@ -16,6 +16,7 @@
 
 import {
   ApiError,
+  ValidationError,
   type CreateLinkInput,
   type CreateLinkResult,
   type Link,
@@ -27,8 +28,9 @@ import {
   type UpdateLinkInput,
 } from "@/lib/api/types";
 import {
-  assertValidAlias,
   assertValidDestination,
+  collectCreateIssues,
+  normaliseExpiry,
   normaliseTitle,
 } from "@/lib/links/validate";
 import { linkStatus } from "@/lib/links/status";
@@ -188,41 +190,49 @@ export const mockCreateLink = async (
     );
   }
 
-  const url = assertValidDestination(input.url, MOCK_HOST);
-  const alias = input.slug?.trim() ?? "";
+  const { issues, values } = collectCreateIssues(input, MOCK_HOST);
+  const { url, title, alias, expiresAt: chosenExpiry } = values;
 
-  // Stands in for the Safe Browsing lookup that lands at step 6.
-  if (url.hostname.includes("malware")) {
-    throw new ApiError(
-      "unsafe-destination",
-      "Google reports that destination as unsafe, so it cannot be shortened.",
-    );
+  // Two checks the validator cannot make, appended so they are reported in the
+  // same pass instead of one resubmit later.
+  if (url !== undefined && url.hostname.includes("malware")) {
+    // Stands in for the Safe Browsing lookup that lands at step 6.
+    issues.push({
+      field: "url",
+      code: "unsafe-destination",
+      message:
+        "Google reports that destination as unsafe, so it cannot be shortened.",
+    });
   }
 
-  if (alias !== "") {
-    assertValidAlias(alias);
-    if (store.some((link) => link.slug === alias)) {
-      throw new ApiError("alias-taken", `"${alias}" is already taken.`);
-    }
+  if (alias !== "" && store.some((link) => link.slug === alias)) {
+    issues.push({
+      field: "slug",
+      code: "alias-taken",
+      message: `"${alias}" is already taken.`,
+    });
   }
+
+  if (issues.length > 0) throw new ValidationError(issues);
 
   nextId += 1;
 
+  // An explicit date wins; without one, an anonymous link still gets the
+  // 30-day default that limits the damage of abuse nobody noticed.
   const expiresAt =
-    input.expiresAt !== undefined
-      ? input.expiresAt
+    chosenExpiry !== null && chosenExpiry !== undefined
+      ? chosenExpiry
       : settings.signedIn
         ? null
         : iso(ANONYMOUS_EXPIRY_DAYS);
 
   const link: Link = {
     id: `lnk_${nextId}`,
-    slug:
-      input.slug !== undefined && input.slug !== ""
-        ? input.slug
-        : generateSlug(),
-    destinationUrl: url.toString(),
-    title: normaliseTitle(input.title),
+    // The trimmed alias, which is also the value the rules were applied to.
+    // Storing `input.slug` would keep whitespace nothing validated.
+    slug: alias !== "" ? alias : generateSlug(),
+    destinationUrl: url === undefined ? input.url : url.toString(),
+    title: title ?? null,
     clerkUserId: settings.signedIn ? MOCK_OWNER_ID : null,
     isActive: true,
     expiresAt,
@@ -321,7 +331,10 @@ export const mockUpdateLink = async (
     destinationUrl,
     title: input.title === undefined ? link.title : normaliseTitle(input.title),
     isActive: input.isActive ?? link.isActive,
-    expiresAt: input.expiresAt === undefined ? link.expiresAt : input.expiresAt,
+    expiresAt:
+      input.expiresAt === undefined
+        ? link.expiresAt
+        : normaliseExpiry(input.expiresAt),
   };
 
   store = store.map((candidate) => (candidate.id === id ? updated : candidate));

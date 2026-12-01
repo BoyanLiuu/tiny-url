@@ -106,6 +106,7 @@ export type ApiErrorCode =
   | "invalid-url"
   | "invalid-alias"
   | "title-too-long"
+  | "invalid-expiry"
   | "private-address"
   | "self-reference"
   | "alias-taken"
@@ -119,6 +120,7 @@ const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
   "invalid-url": 400,
   "invalid-alias": 400,
   "title-too-long": 400,
+  "invalid-expiry": 400,
   "private-address": 400,
   "self-reference": 400,
   "alias-taken": 409,
@@ -143,3 +145,40 @@ export class ApiError extends Error {
 
 export const isApiError = (error: unknown): error is ApiError =>
   error instanceof ApiError;
+
+/** Which field a failure belongs under on a form. */
+export type LinkField = "url" | "title" | "slug" | "expiresAt";
+
+export type FieldIssue = {
+  field: LinkField;
+  code: ApiErrorCode;
+  message: string;
+};
+
+/**
+ * One or more field failures from a single request.
+ *
+ * The design's create screen shows every field's error at once — a bad address
+ * and a reserved alias together — so validation collects rather than stopping
+ * at the first. The real boundary is Zod, which reports all of its issues, so
+ * this is the shape the swap arrives at rather than a detour.
+ *
+ * It extends `ApiError` and reports the **first** issue as its own `code` and
+ * `message`, so a caller that only knows how to show one failure still shows a
+ * true one. Callers that can show all of them read `issues`.
+ */
+export class ValidationError extends ApiError {
+  readonly issues: readonly FieldIssue[];
+
+  constructor(issues: readonly FieldIssue[]) {
+    if (issues.length === 0) {
+      throw new Error("ValidationError needs at least one issue");
+    }
+    super(issues[0].code, issues[0].message);
+    this.name = "ValidationError";
+    this.issues = issues;
+  }
+}
+
+export const isValidationError = (error: unknown): error is ValidationError =>
+  error instanceof ValidationError;
