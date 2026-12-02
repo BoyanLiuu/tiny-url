@@ -1,9 +1,14 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { DeleteLinkDialog } from "@/components/delete-link-dialog";
 import {
@@ -11,6 +16,7 @@ import {
   LinksError,
   LinksLoading,
   LinksNoMatch,
+  LinksPager,
   LinksStale,
 } from "@/components/links-states";
 import { LinksTable } from "@/components/links-table";
@@ -23,6 +29,12 @@ const STATUSES: readonly LinkStatusFilter[] = ["all", "live", "ended"];
 /** The URL is untrusted input, so an unknown `status` reads as no filter. */
 const asStatus = (value: string | null): LinkStatusFilter =>
   STATUSES.find((status) => status === value) ?? "all";
+
+/** Likewise a page: anything that is not a whole number above zero is the first. */
+const asPage = (value: string | null) => {
+  const page = Number(value);
+  return Number.isInteger(page) && page > 0 ? page : 1;
+};
 
 export const LinksView = () => {
   const router = useRouter();
@@ -37,9 +49,10 @@ export const LinksView = () => {
   // Back leaves the dashboard rather than stepping through the searches.
   const status = asStatus(params.get("status"));
   const q = params.get("q") ?? "";
+  const requested = asPage(params.get("page"));
 
   const setParams = useCallback(
-    (next: { status?: LinkStatusFilter; q?: string }) => {
+    (next: { status?: LinkStatusFilter; q?: string; page?: number }) => {
       // Merged into the URL as it stands now, not into the `params` of the
       // render this callback was made in. Those differ for as long as a
       // `replace` takes to reach `useSearchParams`, and both writers are
@@ -57,6 +70,19 @@ export const LinksView = () => {
         if (next.status === "all") updated.delete("status");
         else updated.set("status", next.status);
       }
+      // A filter or a search changes what the pages hold, so it returns to the
+      // first one. Page 3 of an old result set is a page that may not exist in
+      // the new one, and "no links match" on a search that found plenty is the
+      // worst way to find that out.
+      if (next.status !== undefined || next.q !== undefined) {
+        updated.delete("page");
+      }
+
+      if (next.page !== undefined) {
+        if (next.page <= 1) updated.delete("page");
+        else updated.set("page", String(next.page));
+      }
+
       if (next.q !== undefined) {
         if (next.q === "") updated.delete("q");
         else updated.set("q", next.q);
@@ -71,8 +97,14 @@ export const LinksView = () => {
   );
 
   const links = useQuery({
-    queryKey: ["links", { status, q }],
-    queryFn: () => listLinks({ status, q }),
+    queryKey: ["links", { status, q, page: requested }],
+    queryFn: () => listLinks({ status, q, page: requested }),
+    // The page is part of the key, so without this every page change unmounts
+    // the table and the pager: the Next button the cursor was on disappears
+    // from under it, focus falls to the body, the rows blank to the skeleton,
+    // and the live region that announces the new slice is remounted rather
+    // than updated, so it never announces anything.
+    placeholderData: keepPreviousData,
   });
 
   const remove = useMutation({
@@ -85,6 +117,21 @@ export const LinksView = () => {
 
   const page = links.data;
   const searching = q.trim() !== "" || status !== "all";
+
+  const lastPage =
+    page === undefined
+      ? 1
+      : Math.max(Math.ceil(page.totalLinks / page.pageSize), 1);
+
+  // Asking for page 3 of a two-page list answers an empty page, which reads as
+  // "nothing matches" on a search that matched plenty. The clamp happens here
+  // rather than in the URL writer because only the answer knows how many pages
+  // there are — deleting the last row on the last page is the way in.
+  useEffect(() => {
+    if (page !== undefined && requested > lastPage) {
+      setParams({ page: lastPage });
+    }
+  }, [page, requested, lastPage, setParams]);
 
   // A failed first load and a failed refresh are different situations: one has
   // nothing to show, the other still has the rows from a moment ago. Rendering
@@ -176,16 +223,31 @@ export const LinksView = () => {
       )}
 
       {page !== undefined && page.links.length > 0 && (
-        <LinksTable links={page.links} onDelete={askDelete} />
+        <>
+          <LinksTable links={page.links} onDelete={askDelete} />
+          <LinksPager
+            page={page.page}
+            pageSize={page.pageSize}
+            totalLinks={page.totalLinks}
+            onPage={(next) => setParams({ page: next })}
+          />
+        </>
       )}
 
+      {/*
+       * An empty *page* is not an empty account. Deleting the last row on the
+       * last page empties that page for the moment before the clamp moves you
+       * off it, and "No links yet" told an owner of twenty links they had
+       * none — straight after a destructive action, which is the worst moment
+       * to be told that.
+       */}
       {page !== undefined &&
         page.links.length === 0 &&
         (searching ? (
           <LinksNoMatch onClear={() => setParams({ q: "", status: "all" })} />
-        ) : (
+        ) : page.totalLinks === 0 ? (
           <LinksEmpty />
-        ))}
+        ) : null)}
 
       <DeleteLinkDialog
         link={pendingDelete}

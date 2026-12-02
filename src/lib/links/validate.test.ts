@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { isApiError } from "@/lib/api/types";
 import {
+  dateInputFromInstant,
   instantFromDateInput,
   instantFromExpiry,
   isSlugShaped,
@@ -276,5 +277,28 @@ describe("the expiry a page can show", () => {
     expect(showableExpiry("2026-02-31")).toBeNull();
     expect(showableExpiry("31 Dec 2026 junk")).toBeNull();
     expect(showableExpiry(undefined)).toBeNull();
+  });
+});
+
+describe("filling a date input from a stored expiry", () => {
+  it("gives back the day that was picked, not the UTC one", () => {
+    // The stored value is the last moment of 25 December locally, which is a
+    // December 26th instant in UTC. Reading it back through `toISOString`
+    // would show the owner a day they did not choose — the same off-by-one as
+    // writing it, in reverse.
+    const stored = instantFromDateInput("2026-12-25");
+    expect(dateInputFromInstant(stored)).toBe("2026-12-25");
+  });
+
+  it("round-trips, so opening and saving an untouched form changes nothing", () => {
+    for (const day of ["2026-01-01", "2026-06-15", "2026-12-31"]) {
+      const stored = instantFromDateInput(day);
+      expect(instantFromDateInput(dateInputFromInstant(stored))).toBe(stored);
+    }
+  });
+
+  it("reads no expiry as an empty field", () => {
+    expect(dateInputFromInstant(null)).toBe("");
+    expect(dateInputFromInstant("not a date")).toBe("");
   });
 });

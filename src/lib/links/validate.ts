@@ -241,6 +241,26 @@ export const instantFromDateInput = (value: string) => {
 };
 
 /**
+ * The other direction: the day a stored instant falls on, in the form a date
+ * input wants, or "" for no expiry.
+ *
+ * Local, because that is what `instantFromDateInput` wrote — an expiry is the
+ * last moment of a day in the owner's own zone, so reading it back any other
+ * way shows them a different day than the one they picked. `toISOString`
+ * here would be exactly that bug in reverse.
+ */
+export const dateInputFromInstant = (expiresAt: string | null) => {
+  if (expiresAt === null) return "";
+
+  const date = new Date(expiresAt);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+  const day = `${date.getDate()}`.padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
+/**
  * The instant an expiry names, or null when the value cannot be read as one.
  *
  * For reading an expiry back rather than setting one, so unlike

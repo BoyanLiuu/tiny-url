@@ -11,7 +11,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LinksView } from "@/components/links-view";
-import { clearMockLinks, configureMock, resetMock } from "@/lib/api/mock";
+import {
+  addMockLinks,
+  clearMockLinks,
+  configureMock,
+  resetMock,
+} from "@/lib/api/mock";
 
 /**
  * `LinksView` reads and writes the URL. The stub writes through to jsdom's own
@@ -24,21 +29,45 @@ import { clearMockLinks, configureMock, resetMock } from "@/lib/api/mock";
  * a transition. So these tests can show the merge works, never that the race
  * between the two writers is closed — that needs the browser spec.
  */
+const listeners = new Set<() => void>();
+const announce = () => {
+  for (const listener of [...listeners]) listener();
+};
+
 const replace = vi.fn((href: string) => {
   window.history.replaceState(null, "", href);
+  // The real router re-renders what reads the URL. Without this the view kept
+  // rendering the params of its first render, so anything the URL *drives* —
+  // the page, as against the filters it merely records — could not be tested
+  // at all.
+  announce();
 });
 
 const search = () => window.location.search.replace(/^\?/, "");
 
 const setUrl = (query: string) => {
   window.history.replaceState(null, "", query === "" ? "/" : `/?${query}`);
+  announce();
 };
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace }),
-  useSearchParams: () => new URLSearchParams(window.location.search),
-  usePathname: () => "/dashboard",
-}));
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+
+  const subscribe = (onChange: () => void) => {
+    listeners.add(onChange);
+    return () => {
+      listeners.delete(onChange);
+    };
+  };
+  const snapshot = () => window.location.search;
+
+  return {
+    useRouter: () => ({ replace }),
+    useSearchParams: () =>
+      new URLSearchParams(useSyncExternalStore(subscribe, snapshot, snapshot)),
+    usePathname: () => "/dashboard",
+  };
+});
 
 const renderView = () => {
   const client = new QueryClient({
@@ -81,6 +110,19 @@ describe("the populated list", () => {
     renderView();
     await waitFor(() => expect(rows()).toHaveLength(5));
     expect(screen.getByText("No title")).toBeInTheDocument();
+  });
+
+  it("sends the pencil to the settings screen, not to the link's own page", async () => {
+    renderView();
+    await waitFor(() => expect(rows()).toHaveLength(5));
+
+    expect(
+      screen.getByRole("link", { name: "Edit EXPLAIN ANALYZE notes" }),
+    ).toHaveAttribute("href", "/dashboard/lnk_1/edit");
+    // The title goes to the link's page; the two actions are not the same.
+    expect(
+      screen.getByRole("link", { name: "EXPLAIN ANALYZE notes" }),
+    ).toHaveAttribute("href", "/dashboard/lnk_1");
   });
 
   it("gives every row action an accessible name that identifies its link", async () => {
@@ -639,5 +681,126 @@ describe("deleting a link", () => {
     // visible and invited another.
     expect(screen.getByRole("button", { name: "Trying…" })).toBeDisabled();
     await waitFor(() => expect(rows()).toHaveLength(4));
+  });
+});
+
+describe("paging through a long list", () => {
+  beforeEach(() => {
+    // The seed is one page, so there is nothing to page through without this.
+    addMockLinks(22);
+  });
+
+  it("says which rows are on screen, not only which page", async () => {
+    renderView();
+    await waitFor(() => expect(rows()).toHaveLength(20));
+
+    expect(screen.getByText("1–20 of 27")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+  });
+
+  it("goes to the next page, and writes it to the URL", async () => {
+    renderView();
+    await waitFor(() => expect(rows()).toHaveLength(20));
+    const first = rows()[0].textContent;
+
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    await waitFor(() => expect(rows()).toHaveLength(7));
+    expect(search()).toContain("page=2");
+    expect(rows()[0].textContent).not.toBe(first);
+    expect(screen.getByText("21–27 of 27")).toBeInTheDocument();
+  });
+
+  it("drops the page from the URL on the way back to the first", async () => {
+    setUrl("page=2");
+    renderView();
+    await waitFor(() => expect(rows()).toHaveLength(7));
+
+    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+
+    await waitFor(() => expect(rows()).toHaveLength(20));
+    expect(search()).not.toContain("page");
+  });
+
+  it("cannot go back from the first page or on from the last", async () => {
+    renderView();
+    await waitFor(() => expect(rows()).toHaveLength(20));
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+
+    setUrl("page=2");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Next" })).toBeDisabled(),
+    );
+  });
+
+  it("returns to the first page when the search changes", async () => {
+    setUrl("page=2");
+    renderView();
+    await waitFor(() => expect(rows()).toHaveLength(7));
+
+    await userEvent.type(screen.getByLabelText("Search your links"), "bulk");
+
+    // Page 2 of the old result set may not exist in the new one, and "no links
+    // match" on a search that matched plenty is the worst way to find out.
+    await waitFor(() => expect(search()).toContain("q=bulk"));
+    expect(search()).not.toContain("page");
+  });
+
+  it("comes back to the last real page when asked for one past the end", async () => {
+    setUrl("page=9");
+    renderView();
+
+    // Only the answer knows how many pages there are, so the clamp cannot
+    // happen in the URL writer — deleting the last row on the last page is
+    // the other way in.
+    await waitFor(() => expect(search()).toContain("page=2"));
+    await waitFor(() =>
+      expect(screen.getByText("21–27 of 27")).toBeInTheDocument(),
+    );
+  });
+
+  it("keeps the rows and the cursor when the page changes", async () => {
+    renderView();
+    await waitFor(() => expect(rows()).toHaveLength(20));
+
+    const next = screen.getByRole("button", { name: "Next" });
+    await userEvent.click(next);
+
+    // The page is part of the query key, so without `keepPreviousData` the
+    // table and the pager unmount: the button under the cursor disappears,
+    // focus falls to the body, and the rows blank to the skeleton between
+    // pages.
+    expect(document.activeElement).toBe(next);
+    expect(rows().length).toBeGreaterThan(0);
+    await waitFor(() => expect(rows()).toHaveLength(7));
+  });
+
+  it("does not say the account is empty when only the page is", async () => {
+    // Exactly 20 links is one full page, so page 2 is empty — which is the
+    // state deleting the last row on the last page leaves behind for the
+    // moment before the clamp moves you off it.
+    resetMock();
+    clearMockLinks();
+    addMockLinks(20);
+    setUrl("page=2");
+    renderView();
+
+    // "No links yet" told an owner of twenty links they had none, straight
+    // after a destructive action.
+    // Page 1 is the default, so the clamp drops the parameter entirely.
+    await waitFor(() => expect(search()).not.toContain("page"));
+    expect(screen.queryByText("No links yet")).not.toBeInTheDocument();
+    await waitFor(() => expect(rows()).toHaveLength(20));
+  });
+
+  it("shows no pager when everything fits on one page", async () => {
+    resetMock();
+    renderView();
+    await waitFor(() => expect(rows()).toHaveLength(5));
+
+    expect(
+      screen.queryByRole("navigation", { name: "Pages" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -129,3 +129,66 @@ export const LinksNoMatch = ({ onClear }: { onClear: () => void }) => (
     </button>
   </div>
 );
+
+/**
+ * Previous and next, with the slice named between them.
+ *
+ * The design draws no pager — its fixture is eight links on one page — so this
+ * is the project's own, kept to the two controls that cannot be ambiguous. It
+ * says which rows you are looking at rather than only which page: "21–37 of
+ * 37" answers *am I at the end* without counting pages in your head.
+ */
+export const LinksPager = ({
+  page,
+  pageSize,
+  totalLinks,
+  onPage,
+}: {
+  page: number;
+  pageSize: number;
+  totalLinks: number;
+  onPage: (page: number) => void;
+}) => {
+  const lastPage = Math.max(Math.ceil(totalLinks / pageSize), 1);
+  if (lastPage === 1) return null;
+
+  const first = (page - 1) * pageSize + 1;
+  const last = Math.min(page * pageSize, totalLinks);
+
+  return (
+    <nav
+      aria-label="Pages"
+      className="flex flex-wrap items-center justify-between gap-md py-lg"
+    >
+      {/*
+       * Announced, because the rows change without the page moving: a reader
+       * who followed Next needs to be told what arrived.
+       */}
+      <p aria-live="polite" className="text-sm text-muted">
+        {first}–{last} of {totalLinks}
+      </p>
+
+      <div className="flex items-center gap-sm">
+        <button
+          type="button"
+          onClick={() => onPage(page - 1)}
+          disabled={page <= 1}
+          className="rounded-input border border-rule-2 bg-cotton px-md py-xs text-sm disabled:opacity-40"
+        >
+          Previous
+        </button>
+        <span className="text-xs text-muted">
+          Page {page} of {lastPage}
+        </span>
+        <button
+          type="button"
+          onClick={() => onPage(page + 1)}
+          disabled={page >= lastPage}
+          className="rounded-input border border-rule-2 bg-cotton px-md py-xs text-sm disabled:opacity-40"
+        >
+          Next
+        </button>
+      </div>
+    </nav>
+  );
+};

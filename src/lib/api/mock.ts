@@ -165,6 +165,32 @@ export const clearMockLinks = () => {
   store = [];
 };
 
+/**
+ * Adds `count` plain links, newest first like the rest.
+ *
+ * The seed is five on purpose — enough to show every status and short enough
+ * to read — which is one page and therefore no pager at all. This is how the
+ * paging gets exercised without making the five into fifty for everyone.
+ */
+export const addMockLinks = (count: number) => {
+  const extra: Link[] = Array.from({ length: count }, (_, index) => {
+    nextId += 1;
+    return {
+      id: `lnk_${nextId}`,
+      slug: `bulk${nextId}`,
+      title: `Bulk link ${index + 1}`,
+      destinationUrl: `https://example.com/bulk/${index + 1}`,
+      clerkUserId: MOCK_OWNER_ID,
+      isActive: true,
+      expiresAt: null,
+      createdAt: iso(-(index + 1) / 24),
+      totalClicks: index,
+    };
+  });
+
+  store = [...extra, ...store];
+};
+
 const generateSlug = () => {
   const alphabet =
     "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -391,16 +417,6 @@ export const mockDeleteLink = async (id: string): Promise<void> => {
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-
-/**
- * How many of `n` buckets the quiet rule drops — every fifth offset except
- * the newest, which is excluded so the chart never ends on a gap.
- *
- * The generator and the rate have to agree about this, and the number is the
- * difference between a series that sums to the link's own total and one that
- * is a fifth short of it.
- */
-const quietBuckets = (n: number) => Math.floor(Math.max(n - 1, 0) / 5);
 
 /** The longest "all time" window, however old the link is. */
 const ALL_TIME_DAYS = 45;

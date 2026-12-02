@@ -1,4 +1,11 @@
-import type { CreateLinkInput, LinkField } from "@/lib/api/types";
+import type { LinkField } from "@/lib/api/types";
+
+/**
+ * Whatever a form sends, which this only ever compares. Each form has its own
+ * payload type — a create and a change are not the same request — and the
+ * question here is the same for both: has any of it moved since the submit?
+ */
+type Submitted = Readonly<Record<string, unknown>>;
 
 /**
  * Moves focus to the first field that failed, unless the user has moved it
@@ -41,9 +48,9 @@ export const focusFirstFailure = ({
   errors: Partial<Record<LinkField | "form", string>>;
   focusAtSubmit: Element | null;
   /** What was sent, as the mutation recorded it. */
-  submitted: CreateLinkInput;
+  submitted: Submitted;
   /** What the form holds now. Different means the user has kept typing. */
-  current: CreateLinkInput;
+  current: Submitted;
   /** Field to the id of the control that carries it. */
   controlForField: Partial<Record<LinkField, string>>;
   /** The order the form reads in, which decides which failure is "first". */

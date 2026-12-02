@@ -133,8 +133,13 @@ const LinkRow = ({
       <td className="py-sm">
         <div className="flex justify-end gap-2xs">
           <CopyButton shortUrl={shortUrl} name={name} />
+          {/*
+           * The pencil goes to the settings screen, as the design has it —
+           * it pointed at the link's own page while that screen did not
+           * exist, which made "Edit" a word for "look at".
+           */}
           <NextLink
-            href={`/dashboard/${link.id}`}
+            href={`/dashboard/${link.id}/edit`}
             aria-label={`Edit ${name}`}
             className="grid place-items-center rounded-input border border-rule-2 p-2xs no-underline"
           >

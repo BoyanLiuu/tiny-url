@@ -139,10 +139,18 @@ export const ClicksChart = ({
              * chart — and `fullPage` screenshots re-trigger it by scrolling,
              * which is exactly how this was found.
              */}
+            {/*
+             * `minPointSize` so a quiet bucket is a mark rather than nothing.
+             * The caption promises quiet days are *shown* as zero, and a
+             * zero-height bar occupies its slot on the axis while drawing no
+             * ink at all — indistinguishable from a day the chart has no
+             * answer for. `app.css` never lets a bar fall below 2px either.
+             */}
             <Bar
               dataKey="clicks"
               fill="var(--color-print)"
               maxBarSize={18}
+              minPointSize={2}
               isAnimationActive={false}
             />
           </BarChart>
