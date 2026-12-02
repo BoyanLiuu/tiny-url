@@ -1,0 +1,31 @@
+// ARCHITECTURE §3, as Prisma sees it.
+//
+// EMPTY OF MODELS ON PURPOSE. Step 3 of the plan is the wiring and the schema
+// itself — "the `tiny_url` schema exists with no tables in it yet". The tables
+// arrive at step 4 with the create path, each carrying `@@schema("tiny_url")`.
+//
+// `prisma db push` will never be safe on this schema once step 4 lands: §3's
+// design depends on partial indexes, and the schema DSL cannot express a
+// `WHERE` predicate, so those live as hand-written SQL in the migrations. Push
+// diffs the schema against the database and would drop them. Migrations only —
+// `pnpm db:new-migration` to author, `pnpm db:migrate` to apply.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+
+  // No `url` here. Prisma 7 rejects it as a hard validation error and removed
+  // `directUrl` outright, so the migrate URL lives in `prisma.config.ts` and
+  // the runtime URL goes to the PrismaPg driver adapter.
+  //
+  // ONE SHARED SUPABASE PROJECT, ONE SCHEMA PER APP. tiny-url owns `tiny_url`
+  // and touches nothing in `cadence`, `paste`, `hacker_news_clone`, `livepoll`
+  // or `public`. The schema is the isolation boundary, which is why a `links`
+  // table here could share a name with another app's and neither would know.
+  // Matches cadence and paste.
+  schemas = ["tiny_url"]
+}

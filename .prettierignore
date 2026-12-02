@@ -3,3 +3,5 @@ pnpm-lock.yaml
 coverage
 test-results
 playwright-report
+src/generated
+prisma/migrations

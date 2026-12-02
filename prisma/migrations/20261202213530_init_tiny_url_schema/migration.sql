@@ -1,0 +1,22 @@
+-- Project 24 · tiny-url · the schema, and nothing in it. ARCHITECTURE §3, §9.
+--
+-- THE SUPABASE PROJECT IS SHARED with the workspace's other apps — `cadence`,
+-- `paste`, `hacker_news_clone`, `livepoll` — and the schema is the boundary.
+-- tiny-url owns `tiny_url` and touches nothing else, which is why a `links`
+-- table here could share a name with another app's and neither would know.
+--
+-- NO TABLES ON PURPOSE. Step 3 of the plan is the wiring and the schema; the
+-- tables arrive at step 4 with the create path. The value of landing this on
+-- its own is that it proves the two connection URLs, the `?schema=` parameter
+-- and `_prisma_migrations`'s placement are all right while there is still
+-- nothing to lose if they are not.
+--
+-- HAND-WRITTEN, because there is nothing to generate from: `prisma migrate
+-- dev --create-only` diffs the schema file against the database, and a schema
+-- file with no models diffs to an empty migration. `CREATE SCHEMA` is also
+-- what has to run before `_prisma_migrations` can be created inside it.
+--
+-- `IF NOT EXISTS` so re-running against a project that already has the schema
+-- is a no-op rather than an error — which matters on a shared project, where
+-- the safe assumption is always that someone got here first.
+CREATE SCHEMA IF NOT EXISTS "tiny_url";

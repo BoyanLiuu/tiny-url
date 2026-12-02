@@ -42,6 +42,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "playwright-report/**",
     "test-results/**",
+    // Prisma's generated client: code we do not write and must not edit, and
+    // it is regenerated on every install.
+    "src/generated/**",
   ]),
 ]);
 
