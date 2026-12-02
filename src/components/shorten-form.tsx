@@ -193,7 +193,9 @@ export const ShortenForm = ({
         hint={URL_HELP}
         error={errors.url}
       >
-        <div className="flex gap-sm">
+        {/* Stacked under 40rem, as `app.css` has it: side by side, the button
+            squeezes the input to a few characters. */}
+        <div className="flex flex-col gap-sm sm:flex-row">
           <input
             id="long-url"
             name="url"
@@ -208,12 +210,18 @@ export const ShortenForm = ({
             }}
             aria-describedby="long-url-help"
             aria-invalid={errors.url !== undefined}
-            className={fieldClassName(errors.url !== undefined)}
+            className={`${fieldClassName(errors.url !== undefined, true)} font-outlier`}
           />
+          {/*
+           * The design's one primary on every screen: ink board, raised, and
+           * it goes down when you press it. Full width while the row is
+           * stacked, so it reads as the end of the field rather than a button
+           * dropped under the left of it.
+           */}
           <button
             type="submit"
             disabled={shorten.isPending}
-            className="rounded-input bg-ink px-lg py-sm text-sm whitespace-nowrap text-cotton disabled:opacity-60"
+            className="btn-ink max-sm:w-full"
           >
             {shorten.isPending ? "Shortening…" : "Shorten"}
           </button>
@@ -238,7 +246,7 @@ export const ShortenForm = ({
           {/* Non-breaking: the host has a hyphen, and left to wrap it splits
               as "tiny-" / "url.vercel.app/". */}
           <span
-            className={`rounded-l-input border border-r-0 bg-paper-2 px-md py-sm font-outlier text-sm whitespace-nowrap text-muted ${
+            className={`flex min-h-[var(--control)] items-center rounded-l-input border border-r-0 bg-paper-2 px-md font-outlier text-sm whitespace-nowrap text-muted ${
               errors.slug === undefined ? "border-rule-2" : "border-error"
             }`}
           >
@@ -265,7 +273,7 @@ export const ShortenForm = ({
             }}
             aria-describedby="home-alias-help"
             aria-invalid={errors.slug !== undefined}
-            className={`w-full rounded-r-input border bg-cotton px-md py-sm font-outlier text-sm ${
+            className={`min-h-[var(--control)] w-full min-w-0 rounded-r-input border bg-cotton px-md font-outlier text-sm transition-colors hover:bg-paper-2 ${
               errors.slug === undefined ? "border-rule-2" : "border-error"
             }`}
           />
@@ -281,7 +289,13 @@ export const ShortenForm = ({
           // open, so the id it would name does not exist on first paint, and
           // an ARIA reference to nothing is worse than none. `aria-expanded`
           // on a toggle immediately before the panel carries the same meaning.
-          className="text-xs text-muted underline"
+          // A 16px line of text was a 16px tap target. The height is the
+          // button's own rather than a `::before` laid past the box — which is
+          // the design's trick for its small controls, but here the box above
+          // and the panel below are both 12px away, so an overlay reaching for
+          // 44px would cover the field under it and swallow taps meant for the
+          // control, not the label.
+          className="inline-flex min-h-[44px] items-center text-xs text-muted underline decoration-rule-2 transition-[text-decoration-color] hover:decoration-accent-2"
         >
           {signedIn ? "Add a title or an end date" : "Add an end date"}
         </button>

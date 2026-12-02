@@ -8,10 +8,7 @@ export const SiteHeader = () => (
       <Wordmark />
 
       {/* Clerk's own component replaces this at step 7; it is a link until then. */}
-      <Link
-        href="/dashboard"
-        className="rounded-input border border-rule-2 bg-cotton px-md py-2xs text-sm no-underline shadow-stock"
-      >
+      <Link href="/dashboard" className="btn-sm btn-card no-underline">
         Sign in
       </Link>
     </div>

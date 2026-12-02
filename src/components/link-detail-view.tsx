@@ -263,7 +263,10 @@ const Figure = ({
 const HeaderCard = ({ link }: { link: Link }) => (
   <article className="flex flex-col gap-md rounded-stock bg-cotton p-xl shadow-stock">
     <div className="flex flex-wrap items-start justify-between gap-md">
-      <div className="flex flex-col gap-2xs">
+      {/* `min-w-0` so the column can shrink: the short address is one
+          unbreakable run in a monospace face, and as a flex item's
+          min-content it pushed the card 168px past a 320px screen. */}
+      <div className="flex min-w-0 flex-col gap-2xs">
         <h1 className="text-display">
           {link.title ?? (
             <>
@@ -274,8 +277,8 @@ const HeaderCard = ({ link }: { link: Link }) => (
             </>
           )}
         </h1>
-        <div className="flex items-center gap-xs">
-          <span className="font-outlier text-lg break-all">
+        <div className="flex flex-wrap items-center gap-xs">
+          <span className="font-outlier text-md break-all sm:text-lg">
             {MOCK_HOST}/{link.slug}
           </span>
           <CopyButton

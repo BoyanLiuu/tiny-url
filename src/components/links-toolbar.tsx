@@ -113,7 +113,9 @@ export const LinksToolbar = ({
         })}
       </fieldset>
 
-      <div className="relative">
+      {/* Full width on a phone, where a fixed 22rem is wider than the
+          screen; its own size once there is room beside the chips. */}
+      <div className="relative w-full sm:w-auto">
         <label htmlFor="link-search" className="sr-only">
           Search your links
         </label>
@@ -128,7 +130,7 @@ export const LinksToolbar = ({
           placeholder="Title, alias or address"
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
-          className="w-[22rem] rounded-input border border-rule-2 bg-cotton py-xs pr-md pl-9 text-sm"
+          className="w-full rounded-input border border-rule-2 bg-cotton py-xs pr-md pl-9 text-sm sm:w-[22rem]"
         />
       </div>
     </div>

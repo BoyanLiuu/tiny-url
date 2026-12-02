@@ -91,6 +91,17 @@
   --gap-columns: 32px;
   --rule-hair: 1px;
 
+  /*
+   * Control heights, from `app.css`. Omitted by the first port, which is why
+   * every button in the app was as tall as its own text plus padding — 29px
+   * for Copy, 30px for Sign in — where the design asks for 40 and 48.
+   */
+  --control: 40px;
+  --control-lg: 48px;
+
+  /* `hallmark/cotton.svg`, copied into `public/`: the grain every card carries. */
+  --tex-cotton: url("/cotton.svg");
+
   --dur-micro: 120ms;
   --dur-short: 220ms;
   --dur-long: 420ms;
@@ -205,6 +216,25 @@
   textarea {
     font: inherit;
   }
+
+  /*
+   * Tailwind v4's preflight gives buttons `cursor: default`, so every button
+   * and icon control in this app pointed at nothing a mouse recognises. Set
+   * here rather than per component: the rule is "if it can be clicked it says
+   * so", and a utility on each one is a rule nobody can enforce.
+   *
+   * A disabled button keeps the arrow it already has. `not-allowed` promises a
+   * reason the design never gives, and the preflight default is already right.
+   *
+   * Labels only where the label *is* the control's hit area — a checkbox or a
+   * radio. A label in front of a text input is text, and three of this app's
+   * four labels are that.
+   */
+  button:not(:disabled),
+  label:has(input[type="checkbox"]),
+  label:has(input[type="radio"]) {
+    cursor: pointer;
+  }
 }
 
 @utility container-page {
@@ -235,4 +265,253 @@
 
 @utility shadow-groove {
   box-shadow: var(--press-groove);
+}
+
+/*
+ * ---------- The control layer, from `hallmark/app.css` ----------
+ *
+ * The first port carried the design's colours, type and spacing but none of
+ * its controls, so every button in the app was a rectangle of flat ink that
+ * did not move under the pointer and did not go down when pressed. The design
+ * is called letterpress for a reason: a control is a card of stock that lifts
+ * on hover and presses into the page on click, and the tokens for both
+ * (`--cast-stock-lift`, `--press-groove`) were ported and then used by
+ * nothing.
+ *
+ * Each grade is written out in full rather than composed from a shared `btn`
+ * base. Two utilities of equal specificity are resolved by their order in the
+ * generated sheet, and Tailwind decides that order itself — so a
+ * base-plus-modifier pair would rest on an order this file does not control.
+ * `btn-sm`, which genuinely does override a grade, wins on specificity
+ * instead; see the note on it below.
+ *
+ * `@media (hover: hover)` guards the lift, as the design does: on a touch
+ * screen `:hover` sticks after a tap, leaving a button raised with nothing
+ * under the finger.
+ *
+ * Disabled keeps the arrow cursor rather than the design's `not-allowed` — see
+ * the note on `cursor` above, which this does not reopen.
+ */
+
+@utility btn-ink {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  min-height: var(--control-lg);
+  padding-inline: var(--spacing-lg);
+  border: 0;
+  border-radius: var(--radius-stock);
+  font: 500 var(--text-md) / 1 var(--font-body);
+  white-space: nowrap;
+  text-decoration: none;
+  background: var(--color-board);
+  color: var(--color-board-type);
+  /* The ink sits *in* the board rather than on it. */
+  text-shadow: 0 -0.75px 0 var(--color-ink);
+  box-shadow: var(--cast-stock);
+  transition:
+    transform var(--dur-micro) var(--ease-out),
+    box-shadow var(--dur-short) var(--ease-out);
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: var(--cast-stock-lift);
+    }
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: none;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    transform: none;
+    box-shadow: var(--cast-stock);
+  }
+}
+
+@utility btn-card {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  min-height: var(--control-lg);
+  padding-inline: var(--spacing-lg);
+  border: 0;
+  border-radius: var(--radius-stock);
+  font: 500 var(--text-md) / 1 var(--font-body);
+  white-space: nowrap;
+  text-decoration: none;
+  background-color: var(--color-cotton);
+  background-image: var(--tex-cotton);
+  color: var(--color-print);
+  /* Raised type on paper: a light edge below, not a shadow under it. */
+  text-shadow: 0.5px 0.75px 0 var(--color-cotton);
+  box-shadow: var(--edge-stock), var(--cast-stock);
+  transition:
+    transform var(--dur-micro) var(--ease-out),
+    box-shadow var(--dur-short) var(--ease-out);
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: var(--edge-stock), var(--cast-stock-lift);
+    }
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: var(--edge-stock);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    transform: none;
+    box-shadow: var(--edge-stock);
+  }
+}
+
+/*
+ * The small grade, which has to beat the two above it.
+ *
+ * It cannot do that as an `@utility`: Tailwind sorts custom utilities into its
+ * own order, not the order they are written, and it put `.btn-sm` *before*
+ * both grades — so every small button came out 48px tall at the full type
+ * size. The doubled class is one step of specificity (0-2-0 against 0-1-0),
+ * which settles it wherever the rule lands in the sheet.
+ *
+ * The `::before` is the design's own: a 40px control still needs the 44px a
+ * thumb needs, and padding it out to 44 would draw a different control than
+ * the design draws.
+ */
+@layer utilities {
+  .btn-sm.btn-sm {
+    min-height: var(--control);
+    padding-inline: var(--spacing-md);
+    font-size: var(--text-sm);
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -2px;
+    }
+  }
+}
+
+/* The design's `.icon-btn`: no surface of its own until you point at it. */
+@utility btn-quiet {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-input);
+  background: transparent;
+  color: var(--color-ink-2);
+  text-decoration: none;
+  transition:
+    background-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out);
+
+  /* 44px of thumb around a 36px square. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background: var(--color-paper-3);
+      color: var(--color-ink);
+    }
+  }
+
+  &:active:not(:disabled) {
+    background: var(--color-rule);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+  }
+}
+
+/*
+ * The design's `.link`: a hairline rule under the text that takes the accent
+ * when you point at it. A link drawn in the accent to begin with has nowhere
+ * to go on hover, which is why the underline carries the state and not the
+ * colour.
+ */
+@utility link-rule {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-2);
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color var(--dur-short) var(--ease-out);
+
+  @media (hover: hover) {
+    &:hover {
+      text-decoration-color: var(--color-accent-2);
+    }
+  }
+}
+
+/*
+ * The design's `.stock`: cotton with a diagonal sheen and a grain over it.
+ * Replaces `bg-cotton shadow-stock`, which was the same card with the paper
+ * taken out of it.
+ */
+@utility surface-stock {
+  background-color: var(--color-cotton);
+  background-image:
+    linear-gradient(100deg, var(--color-cotton), transparent 45%),
+    var(--tex-cotton);
+  color: var(--color-print);
+  border-radius: var(--radius-stock);
+  box-shadow: var(--edge-stock), var(--cast-stock);
+}
+
+/*
+ * The one settled state in the design: ink pressed into paper, with the grain
+ * of the stock showing through it. The filter it names is in the root layout —
+ * a `filter: url()` pointing at nothing renders the element not at all, so the
+ * two must not be separated.
+ */
+@utility pressed {
+  display: inline-block;
+  color: var(--color-paid);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  filter: url(#press);
+}
+
+/*
+ * `base.css`'s own rule. Without it the lift and the press are animations a
+ * reader who asked for no animation still gets; with it they are instant,
+ * which keeps the state visible without the movement.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .btn-ink,
+  .btn-card {
+    &:hover,
+    &:active {
+      transform: none;
+    }
+  }
 }

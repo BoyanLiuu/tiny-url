@@ -21,6 +21,15 @@ const CLICKS = new Intl.NumberFormat("en-GB");
  * all-time ships: the plan's list query is one grouped aggregate, and a
  * 30-day count means a second one with a date predicate on the dashboard's
  * only query — the one §3 tuned a composite index for.
+ *
+ * **Below 40rem the table restacks**, each row becoming a labelled block —
+ * which is what `app.css` does, for the reason it gives: six columns on a
+ * phone is a sideways scroll through the thing you came to read. The header
+ * row goes with it, so every cell that survives carries its own label, and
+ * the destination and the date are dropped rather than wrapped.
+ *
+ * `overflow-x-auto` stays for the sizes in between, where it is still a table
+ * and may still not fit.
  */
 export const LinksTable = ({
   links,
@@ -35,7 +44,7 @@ export const LinksTable = ({
         Your short links, newest first. Each row has its title, short link,
         destination, total clicks, the date it was made and its status.
       </caption>
-      <thead>
+      <thead className="max-sm:hidden">
         <tr className="border-b border-rule text-xs text-muted">
           <th scope="col" className="py-sm pr-md text-left font-[400]">
             Link
@@ -79,8 +88,8 @@ const LinkRow = ({
   const name = link.title ?? link.slug;
 
   return (
-    <tr className="border-b border-rule">
-      <td className="py-sm pr-md">
+    <tr className="border-b border-rule max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-start max-sm:gap-x-md max-sm:gap-y-2xs max-sm:py-md">
+      <td className="py-sm pr-md max-sm:block max-sm:py-0">
         <NextLink
           href={`/dashboard/${link.id}`}
           className="block no-underline hover:underline"
@@ -100,12 +109,12 @@ const LinkRow = ({
             <span className="text-ink">{link.title}</span>
           )}
         </NextLink>
-        <span className="block font-outlier text-xs text-muted">
+        <span className="block font-outlier text-xs break-all text-muted">
           {MOCK_HOST}/{link.slug}
         </span>
       </td>
 
-      <td className="max-w-[22rem] py-sm pr-md">
+      <td className="max-w-[22rem] py-sm pr-md max-sm:hidden">
         {/*
          * `title` carries the whole address on hover, because the fixture
          * destination is 791 characters and the cell shows one line of it.
@@ -118,20 +127,28 @@ const LinkRow = ({
         </span>
       </td>
 
-      <td className="py-sm pr-md text-right tabular">
+      {/*
+       * The count keeps its own label once the header is gone — a bare number
+       * under a title is a number nobody can name.
+       */}
+      <td className="py-sm pr-md text-right tabular max-sm:block max-sm:py-0 max-sm:text-left">
         {CLICKS.format(link.totalClicks)}
+        <span className="hidden text-xs text-muted max-sm:inline">
+          {" "}
+          {link.totalClicks === 1 ? "click" : "clicks"}, all time
+        </span>
       </td>
 
-      <td className="py-sm pr-md whitespace-nowrap text-muted">
+      <td className="py-sm pr-md whitespace-nowrap text-muted max-sm:hidden">
         {MADE.format(new Date(link.createdAt))}
       </td>
 
-      <td className="py-sm pr-md">
+      <td className="py-sm pr-md max-sm:col-start-2 max-sm:row-start-1 max-sm:block max-sm:justify-self-end max-sm:py-0">
         <LinkStatusChip link={link} />
       </td>
 
-      <td className="py-sm">
-        <div className="flex justify-end gap-2xs">
+      <td className="py-sm max-sm:col-span-2 max-sm:block max-sm:pt-2xs">
+        <div className="flex justify-end gap-2xs max-sm:justify-start">
           <CopyButton shortUrl={shortUrl} name={name} />
           {/*
            * The pencil goes to the settings screen, as the design has it —

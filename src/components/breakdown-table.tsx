@@ -57,9 +57,14 @@ export const BreakdownTable = ({
                    * The bar is decoration for the number beside it, so it is
                    * hidden rather than read out twice.
                    */}
+                  {/*
+                   * `app.css`'s `.share`: 6px of rounded ink-2 set 4px down.
+                   * At 3px of square ink tight under the name it read as an
+                   * underline on the text rather than a bar beside it.
+                   */}
                   <span
                     aria-hidden="true"
-                    className="mt-3xs block h-[3px] bg-ink"
+                    className="mt-2xs block h-[6px] rounded-[2px] bg-ink-2"
                     style={{ width: `${Math.max(share, 1)}%` }}
                   />
                 </td>

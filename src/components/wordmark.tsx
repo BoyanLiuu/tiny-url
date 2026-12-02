@@ -23,7 +23,9 @@ const Mark = () => (
 export const Wordmark = () => (
   <Link
     href="/"
-    className="flex items-center gap-xs no-underline"
+    // 44px of row for a thumb, and the design's own hover: the mark and the
+    // name lighten together rather than one of them underlining.
+    className="flex min-h-[44px] items-center gap-xs no-underline transition-colors hover:text-ink-2"
     aria-label="tiny-url, home"
   >
     <Mark />

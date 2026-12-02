@@ -517,13 +517,19 @@ describe("stats", () => {
     // The window a chart shows is capped; the rate behind it is not. Capping
     // both gave a link six times older than the cap a per-day figure six
     // times too high.
+    //
+    // One `now` for the fixture and the assertion, not one each. `ageInDays`
+    // rounds a part-day up, so with two clocks the millisecond this test
+    // spends building the link makes an exactly-300-day-old fixture 301 days
+    // old — which it did, intermittently, until the two were shared.
+    const now = Date.now();
     const ancient = {
       ...(await getLink("lnk_1")),
-      createdAt: new Date(Date.now() - 300 * 24 * 60 * 60 * 1000).toISOString(),
+      createdAt: new Date(now - 300 * 24 * 60 * 60 * 1000).toISOString(),
     };
 
-    expect(ageInDays(ancient, Date.now())).toBe(300);
-    expect(bucketsFor("all", ancient, Date.now())).toBe(45);
+    expect(ageInDays(ancient, now)).toBe(300);
+    expect(bucketsFor("all", ancient, now)).toBe(45);
   });
 
   it("varies the buckets, so the chart says when and not only how many", async () => {

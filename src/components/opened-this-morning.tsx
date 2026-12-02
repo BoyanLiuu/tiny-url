@@ -24,7 +24,12 @@ const SAMPLE_OPENS = [
 
 export const OpenedThisMorning = () => (
   <article
-    className="-mt-lg flex w-[min(94%,30rem)] rotate-[1.4deg] flex-col gap-md justify-self-end rounded-stock bg-cotton px-xl pt-2xl pb-xl shadow-stock"
+    // `app.css`'s phone geometry: full width, a gentler turn, and it sits
+    // below the slip rather than tucked under it — the negative margin that
+    // overlaps them needs two columns to make sense.
+    // `min-w-0` for the same reason as the slip: a grid item sized by its own
+    // min-content, which for a table is the widest cell it cannot break.
+    className="mt-md flex w-full min-w-0 rotate-[0.6deg] flex-col gap-md surface-stock p-lg sm:-mt-lg sm:w-[min(94%,30rem)] sm:rotate-[1.4deg] sm:justify-self-end sm:px-xl sm:pt-2xl sm:pb-xl"
     aria-labelledby="record-title"
   >
     <h2 id="record-title" className="text-lg tracking-[-0.015em]">
@@ -38,16 +43,25 @@ export const OpenedThisMorning = () => (
       </caption>
       <thead>
         <tr className="text-xs text-muted">
-          <th scope="col" className="pb-2xs text-left font-[400]">
+          <th scope="col" className="w-0 pr-xs pb-2xs text-left font-[400]">
             Time
           </th>
-          <th scope="col" className="pb-2xs text-left font-[400]">
+          <th scope="col" className="pr-xs pb-2xs text-left font-[400]">
             From
           </th>
-          <th scope="col" className="pb-2xs text-left font-[400]">
+          {/*
+           * Country goes below 40rem, as the design drops it: four columns of
+           * a sample do not fit a phone, and the point being made here —
+           * `3f9ac1` twice, so five clicks are four visitors — is carried by
+           * Time and Visitor.
+           */}
+          <th
+            scope="col"
+            className="hidden pr-xs pb-2xs text-left font-[400] sm:table-cell"
+          >
             Country
           </th>
-          <th scope="col" className="pb-2xs text-right font-[400]">
+          <th scope="col" className="w-0 pb-2xs text-right font-[400]">
             Visitor
           </th>
         </tr>
@@ -58,10 +72,20 @@ export const OpenedThisMorning = () => (
             key={`${open.time}-${open.visitor}`}
             className="border-t border-rule"
           >
-            <td className="py-xs font-outlier text-xs tabular">{open.time}</td>
-            <td className="py-xs pr-sm">{open.from}</td>
-            <td className="py-xs">{open.country}</td>
-            <td className="py-xs text-right font-outlier text-xs tabular">
+            <td className="w-0 py-xs pr-xs font-outlier text-xs whitespace-nowrap tabular">
+              {open.time}
+            </td>
+            {/*
+             * `max-w-[10rem]` with an ellipsis is the design's own rule for
+             * this column: `news.ycombinator.com` is the one long value, and
+             * letting it set the column's width pushed Country and Visitor
+             * out to the card's edge with a hand's width of nothing between.
+             */}
+            <td className="max-w-[10rem] truncate py-xs pr-xs">{open.from}</td>
+            <td className="hidden py-xs pr-xs whitespace-nowrap sm:table-cell">
+              {open.country}
+            </td>
+            <td className="w-0 py-xs text-right font-outlier text-xs whitespace-nowrap tabular">
               {open.visitor}
             </td>
           </tr>

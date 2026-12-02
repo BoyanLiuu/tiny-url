@@ -1,5 +1,8 @@
+import { HomeFacts } from "@/components/home-facts";
 import { OpenedThisMorning } from "@/components/opened-this-morning";
 import { ShortenHero } from "@/components/shorten-hero";
+import { ShowcaseLinks } from "@/components/showcase-links";
+import { ShowcaseStats } from "@/components/showcase-stats";
 import { MOCK_HOST } from "@/lib/api/mock";
 
 /**
@@ -12,24 +15,112 @@ const SAMPLE_SHORT_URL = `https://${MOCK_HOST}/Xk3pQ9a`;
  * A Server Component: everything here is static text, and the only
  * interactive part is the island `ShortenHero` owns. Measurements are the
  * design file's — hallmark/app.css `.home-hero`.
+ *
+ * Below the hero, in this order: what you get, then what it costs you. The
+ * design puts its facts section immediately after the hero; the two product
+ * samples go in front of it so the privacy promise closes the page rather than
+ * interrupting it, and so the first thing below the fold is the product.
+ *
+ * Both samples are illustrations with nothing to click. A landing page that
+ * offers a dead copy button teaches a visitor the product is broken, so there
+ * are no controls in either — the real ones are a sign-in away.
  */
 export default function Home() {
   return (
-    <main className="grid min-h-[calc(100dvh-4rem)] items-center py-2xl">
-      <ShortenHero
-        sampleShortUrl={SAMPLE_SHORT_URL}
-        heading={
-          <h1 className="max-w-[12ch] text-7xl leading-[1.02]">
-            Short links that remember when, not&nbsp;who.
-          </h1>
-        }
-        lead={
-          <p className="max-w-[34ch] text-lg text-ink-2">
-            Paste a long link, share the short one, and see when it’s opened.
-          </p>
-        }
-        record={<OpenedThisMorning />}
-      />
+    // One landmark for the page, not one for the hero: a reader who jumps to
+    // the main content should land above everything, and two thirds of this
+    // page sat outside it.
+    <main>
+      {/*
+       * `min-h` only once there is room for two columns. Below that the hero
+       * is as tall as its content — a full viewport of hero on a phone is a
+       * screen the reader has to scroll past before the product appears, and
+       * `app.css` drops it at the same breakpoint for the same reason.
+       */}
+      <div className="grid items-center py-xl sm:py-2xl lg:min-h-[calc(100dvh-4rem)]">
+        <ShortenHero
+          sampleShortUrl={SAMPLE_SHORT_URL}
+          heading={
+            // `app.css`'s own steps: 4xl under 40rem, 6xl under 60rem, 7xl
+            // above. At 7xl on a phone the heading alone was most of the
+            // screen and still overflowed it.
+            <h1 className="max-w-[12ch] text-4xl leading-[1.02] sm:text-6xl lg:text-7xl">
+              Short links that remember when, not&nbsp;who.
+            </h1>
+          }
+          lead={
+            <p className="max-w-[34ch] text-md text-ink-2 sm:text-lg">
+              Paste a long link, share the short one, and see when it’s opened.
+            </p>
+          }
+          record={<OpenedThisMorning />}
+        />
+      </div>
+
+      {/*
+       * The rule is on the full-width element and the padding inside it, the
+       * way both headers do it. On `container-page` it stops at 1440px plus
+       * gutters, lining up with neither the window edge nor the text.
+       */}
+      <section
+        aria-labelledby="showcase-title"
+        className="border-t border-rule"
+      >
+        <div className="container-page flex flex-col gap-xl py-3xl">
+          {/*
+           * The same head as the facts section below — a heading on five
+           * columns, its prose on the other six. Two sections built to two
+           * different shapes read as two pages stapled together; built to one
+           * they read as a document.
+           */}
+          <div className="gap-columns grid items-start lg:grid-cols-12">
+            {/*
+             * A step below the `4xl` the design sets, until there is room for
+             * the heading above to grow past it. On a phone the h1 drops to
+             * `4xl` too — the design's own step — and a section heading the
+             * same size as the page's reads as a second page starting.
+             */}
+            <h2
+              id="showcase-title"
+              className="max-w-[16ch] text-3xl sm:text-4xl lg:col-span-5"
+            >
+              Every link, and what each one did
+            </h2>
+            {/*
+             * The samples are owned up to here rather than in a line under
+             * the panels. A note beneath a picture is a caption apologising
+             * for it; in the paragraph that introduces them it is just what
+             * they are.
+             */}
+            <p className="text-ink-2 max-lg:pt-md lg:col-span-6 lg:col-start-7">
+              Signing in keeps every link in one place — what it is called,
+              where it points, how often it has been opened, whether it is still
+              live. Open one and the same clicks break down by day, source,
+              country and device. Both panels below are made up.
+            </p>
+          </div>
+
+          {/*
+           * `min-w-0` on each panel: they are grid items, and a grid item's
+           * default `min-width: auto` is its own min-content — a sample
+           * table's widest unbreakable cell — which beats the track and
+           * pushes the panel past the viewport on a phone.
+           */}
+          <div className="grid gap-xl lg:grid-cols-2 lg:items-start">
+            <div className="flex min-w-0 flex-col gap-sm">
+              <h3 className="text-title">Your links</h3>
+              <ShowcaseLinks />
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-sm">
+              <h3 className="text-title">One link’s clicks</h3>
+              <ShowcaseStats />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <HomeFacts />
     </main>
   );
 }

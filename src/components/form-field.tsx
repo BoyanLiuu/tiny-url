@@ -38,18 +38,29 @@ export const FormField = ({
 
     {children}
 
+    {/*
+     * `min-h-[1lh]` is the design's `.help`: one line of space held whether or
+     * not there is anything in it. Without it an empty hint collapses to
+     * nothing and the first error pushes everything below it down the page —
+     * the form moves at the moment you are reading why it did not go through.
+     */}
     <p
       id={`${id}-help`}
       aria-live="polite"
-      className={`text-xs ${error === undefined ? "text-muted" : "text-error"}`}
+      className={`min-h-[1lh] text-xs ${error === undefined ? "text-muted" : "text-error"}`}
     >
       {error ?? hint ?? ""}
     </p>
   </div>
 );
 
-/** The shared control styling, so a field looks the same wherever it is used. */
-export const fieldClassName = (invalid: boolean) =>
-  `w-full rounded-input border bg-cotton px-md py-sm text-sm ${
-    invalid ? "border-error" : "border-rule-2"
-  }`;
+/**
+ * The shared control styling, so a field looks the same wherever it is used.
+ *
+ * `large` is the design's `.input--lg`: the hero's one headline field, sized to
+ * stand level with the `btn-ink` beside it. Everything else is `--control`.
+ */
+export const fieldClassName = (invalid: boolean, large = false) =>
+  `w-full min-w-0 rounded-input border bg-cotton px-md text-sm transition-colors hover:bg-paper-2 ${
+    large ? "min-h-[var(--control-lg)]" : "min-h-[var(--control)]"
+  } ${invalid ? "border-error" : "border-rule-2"}`;

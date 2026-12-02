@@ -34,7 +34,10 @@ export const ShortenHero = ({
 
   return (
     <div className="gap-columns container-page grid grid-cols-1 items-center lg:grid-cols-12">
-      <div className="flex flex-col gap-lg lg:col-span-6">
+      {/* `app.css` tightens this to `--space-md` below 40rem: stacked, the
+          hero is already as tall as its content and 24px between three blocks
+          is 24px of the product pushed off the screen. */}
+      <div className="flex flex-col gap-md sm:gap-lg lg:col-span-6">
         {heading}
         {lead}
         <ShortenForm onShortened={setShortUrl} />

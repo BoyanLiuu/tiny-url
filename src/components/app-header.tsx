@@ -53,7 +53,13 @@ const initials = (name: string) => {
 export const AppHeaderChrome = ({ pathname }: { pathname: string | null }) => {
   return (
     <header className="border-b border-rule bg-paper">
-      <div className="container-page flex h-16 items-center gap-lg">
+      {/*
+       * A tighter gap on a phone instead of hiding the tabs, which is what
+       * `app.css` does at 60rem. Twelve pixels of gap buys the 7px the row
+       * was over at 320, and keeps both tabs reachable — the alternative
+       * leaves the breadcrumb as the only way back to the list.
+       */}
+      <div className="container-page flex h-16 items-center gap-sm sm:gap-lg">
         <Wordmark />
 
         <nav className="flex gap-2xs" aria-label="Dashboard">
@@ -82,13 +88,15 @@ export const AppHeaderChrome = ({ pathname }: { pathname: string | null }) => {
           >
             {initials(MOCK_OWNER_DISPLAY_NAME)}
           </span>
-          <span className="text-sm">{MOCK_OWNER_NAME}</span>
+          {/* The login goes below 40rem, as `app.css` drops it: the avatar
+              already says whose account this is, and the row has tabs to fit. */}
+          <span className="text-sm max-sm:hidden">{MOCK_OWNER_NAME}</span>
           {/*
            * Not a link and not disabled-but-underlined: there is no session to
            * end until Clerk arrives, and a control that looks live and does
            * nothing is worse than one that looks inert.
            */}
-          <span className="text-sm text-muted">Sign out</span>
+          <span className="text-sm whitespace-nowrap text-muted">Sign out</span>
         </div>
       </div>
     </header>

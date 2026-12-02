@@ -42,13 +42,31 @@ export const ShortLinkCard = ({ shortUrl }: { shortUrl: string }) => {
 
   return (
     <article
-      className="relative z-10 flex w-[min(100%,32rem)] rotate-[-1.6deg] flex-col gap-md justify-self-start rounded-stock bg-cotton p-xl shadow-stock"
+      // Less rotation and less padding on a narrow screen, per `app.css`: a
+      // full-width card turned 1.6 degrees puts its own corners outside the
+      // viewport, which `overflow-x: clip` then silently cuts off.
+      // `min-w-0` because this is a grid item, and a grid item's default
+      // `min-width: auto` is its min-content width — which here is the short
+      // URL on one unbroken line. That beat `w-full` and pushed the card 51px
+      // past the viewport, where `overflow-x: clip` quietly cut it off.
+      // `@container` so the address below sizes itself off the card rather
+      // than off the window. The two are not the same thing: at 1024px the
+      // window is wide enough for the hero's two columns, which makes this
+      // card *narrower* than it is on a 900px phone-shaped window, and a
+      // viewport breakpoint sized the type up exactly where the card got
+      // smaller — the address then ran out past its own edge.
+      className="@container relative z-10 flex w-full min-w-0 rotate-[-1deg] flex-col gap-sm justify-self-start surface-stock p-lg sm:w-[min(100%,32rem)] sm:rotate-[-1.6deg] sm:gap-md sm:p-xl"
       aria-label="Your short link"
     >
       <span className="text-xs text-muted">Your short link</span>
 
+      {/*
+       * `pressed` is the design's letterpress filter — ink knocked through by
+       * the grain of the stock, with a darker edge half a pixel down. It was
+       * the one flourish the port left as plain coloured type.
+       */}
       <span
-        className="absolute top-lg right-xl origin-left rotate-[-4deg] font-display text-4xl leading-none font-[600] tracking-[-0.01em] text-paid"
+        className="absolute top-md right-lg pressed origin-left rotate-[-4deg] font-display text-2xl leading-none tracking-[-0.01em] sm:top-lg sm:right-xl sm:text-4xl"
         aria-hidden="true"
       >
         Live
@@ -61,27 +79,45 @@ export const ShortLinkCard = ({ shortUrl }: { shortUrl: string }) => {
        * fits one line at this size — and left to wrap freely it splits at the
        * hyphen in `tiny-url`, which reads as if the address contains a break.
        */}
-      <p className="font-outlier text-2xl tracking-[-0.02em] text-print">
-        <span className="whitespace-nowrap text-muted">{host}/</span>
+      {/*
+       * Sized off the card, in three steps. The design takes its address to
+       * `--text-xl` on a phone, but its host is `pmk.example` — eleven
+       * characters against our nineteen — so each step here is the width at
+       * which our host, which is the one run that must not break, still fits
+       * the card's content box: 28rem of card for `2xl`, 24rem for `xl`.
+       */}
+      <p className="mt-lg font-outlier text-lg tracking-[-0.02em] sm:mt-0 @[24rem]:text-xl @[28rem]:text-2xl">
+        {/*
+         * Unbreakable until the host alone is wider than the card, and then
+         * broken anywhere: a hyphen-split address reads badly, but a clipped
+         * one reads as broken.
+         */}
+        <span className="text-muted @max-[19rem]:break-all @[19rem]:whitespace-nowrap">
+          {host}/
+        </span>
         <span className="whitespace-nowrap">{path}</span>
       </p>
 
       <div className="h-px bg-rule" aria-hidden="true" />
 
-      <div className="flex items-center gap-md">
-        <button
-          type="button"
-          onClick={copy}
-          className="flex items-center gap-2xs rounded-input border-rule-2 bg-paper px-sm py-2xs text-sm"
-        >
-          <Copy aria-hidden="true" className="size-[14px]" />
+      <div className="flex flex-wrap items-center gap-md">
+        {/*
+         * The design's secondary: a card of stock, not a flat rectangle. The
+         * old classes asked for `border-rule-2` with no border *width* beside
+         * it, so the button had no border at all — a colour set on nothing.
+         */}
+        <button type="button" onClick={copy} className="btn-sm btn-card">
+          <Copy aria-hidden="true" className="size-[16px]" />
           Copy
         </button>
+        {/* The row's other control is 40px, so this one takes the same height
+            rather than being a 21px line of text beside it — level with the
+            button, and a target a thumb can hit. */}
         <a
           href={shortUrl}
           target="_blank"
           rel="noopener"
-          className="text-sm underline"
+          className="inline-flex min-h-[var(--control)] items-center text-sm link-rule"
         >
           Open the link
         </a>
