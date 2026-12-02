@@ -72,6 +72,38 @@ describe("ownership and expiry follow the session", () => {
     expect(links[0].expiresAt).toBeNull();
   });
 
+  it("refuses an anonymous date beyond the 30-day limit, rather than quietly cutting it", async () => {
+    // §8 calls the 30-day default the only layer limiting damage from abuse
+    // nobody noticed, and the homepage now offers the field — so naming 2099
+    // must not be a way to buy what signing in is supposed to buy. Clamping
+    // it silently would have shown "Set: stops 2099-12-31" over a link that
+    // stops next month.
+    configureMock({ signedIn: false });
+
+    await expectApiError(
+      createLink({
+        url: "https://example.com/forever",
+        expiresAt: "2099-12-31T00:00:00.000Z",
+      }),
+      "invalid-expiry",
+    );
+    expect((await listLinks()).totalLinks).toBe(5);
+  });
+
+  it("keeps an anonymous creator's date when it is sooner than the limit", async () => {
+    configureMock({ signedIn: false });
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const created = await createLink({
+      url: "https://example.com/brief",
+      expiresAt: tomorrow,
+    });
+    const link = (await listLinks()).links.find(
+      (candidate) => candidate.slug === created.slug,
+    );
+
+    expect(link!.expiresAt).toBe(tomorrow);
+  });
+
   it("gives an anonymous creator an ownerless link that expires", async () => {
     configureMock({ signedIn: false });
     await createLink({ url: "https://example.com/a" });

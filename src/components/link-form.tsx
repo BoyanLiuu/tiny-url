@@ -7,9 +7,9 @@ import { useRef, useState } from "react";
 
 import { fieldClassName, FormField } from "@/components/form-field";
 import { createLink } from "@/lib/api/links";
+import { focusFirstFailure } from "@/lib/links/focus";
 import { MOCK_HOST } from "@/lib/api/mock";
 import {
-  type CreateLinkInput,
   isApiError,
   isValidationError,
   type LinkField,
@@ -21,11 +21,13 @@ import { instantFromDateInput } from "@/lib/links/validate";
 type Errors = Partial<Record<LinkField | "form", string>>;
 
 /**
- * Which control carries each field, and the order the form reads in. Used to
- * move focus to the first thing that failed — with every failure reported at
- * once, the first of them can be above the fold or below it, and a submit that
- * silently leaves focus on the button reads as a submit that did nothing.
+ * Which control carries each field, and the order the form reads in. With
+ * every failure reported at once, the first of them can be above the fold or
+ * below it, and a submit that silently leaves focus on the button reads as a
+ * submit that did nothing. `focusFirstFailure` explains the browser cases.
  */
+// Total rather than partial, so a fifth `LinkField` is a type error here
+// instead of a failure that silently has nowhere to put the focus.
 const CONTROL_FOR_FIELD: Record<LinkField, string> = {
   url: "destination",
   title: "title",
@@ -33,37 +35,7 @@ const CONTROL_FOR_FIELD: Record<LinkField, string> = {
   expiresAt: "expires",
 };
 
-const FIELD_ORDER: LinkField[] = ["url", "title", "slug", "expiresAt"];
-
-/**
- * Moves focus to the first field that failed, unless the user has moved it
- * themselves since submitting — the answer arrives a few hundred milliseconds
- * later, and taking the cursor out of a field being typed into sends the next
- * keystrokes somewhere nobody is looking.
- *
- * "Moved it themselves" means focus is somewhere real and somewhere else.
- * Both halves are needed, and each covers a browser the other misses:
- *
- *  - macOS Safari and Firefox do not focus a button when it is clicked, and
- *    Enter-to-submit never does, so focus is still in a field and testing
- *    "is an input focused" skipped the move every time.
- *  - Chrome does focus it — and then the button is disabled for the length of
- *    the request, which blurs it to `<body>`, so comparing against where
- *    focus was at submit skipped the move every time instead.
- *
- * jsdom focuses buttons like Chrome but does not blur on disable, so it
- * reproduces neither by itself; the test for the second case stands in for it
- * by blurring deliberately.
- */
-const focusFirstFailure = (errors: Errors, focusAtSubmit: Element | null) => {
-  const active = document.activeElement;
-  const nobodyHasFocus = active === null || active === document.body;
-  if (!nobodyHasFocus && active !== focusAtSubmit) return;
-
-  const field = FIELD_ORDER.find((name) => errors[name] !== undefined);
-  if (field === undefined) return;
-  document.getElementById(CONTROL_FOR_FIELD[field])?.focus();
-};
+const FIELD_ORDER: readonly LinkField[] = ["url", "title", "slug", "expiresAt"];
 
 /**
  * The create form. The design draws this screen serving both create and edit —
@@ -118,9 +90,14 @@ export const LinkForm = () => {
         }
 
         setErrors(reported);
-        if (!typedSince(variables)) {
-          focusFirstFailure(reported, focusAtSubmit.current);
-        }
+        focusFirstFailure({
+          errors: reported,
+          focusAtSubmit: focusAtSubmit.current,
+          submitted: variables,
+          current: payload(),
+          controlForField: CONTROL_FOR_FIELD,
+          fieldOrder: FIELD_ORDER,
+        });
         return;
       }
 
@@ -142,22 +119,32 @@ export const LinkForm = () => {
     expiresAt: expiresAt === "" ? null : instantFromDateInput(expiresAt),
   });
 
-  /**
-   * Whether a field changed since the submit this answer belongs to. The
-   * cursor can sit in the field it was submitted from and still be in use, so
-   * where focus is cannot tell waiting from typing — only the content can.
-   */
-  const typedSince = (submitted: CreateLinkInput) =>
-    JSON.stringify(payload()) !== JSON.stringify(submitted);
-
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     focusAtSubmit.current = document.activeElement;
 
-    // An empty address goes to the validator with everything else rather than
-    // short-circuiting here. It costs a round trip on a form submitted blank,
-    // and it buys the contract this screen is built on: one submit reports
-    // every failure, including the ones an early return never reached.
+    // An empty address goes to the validator *with* everything else rather
+    // than short-circuiting here: an early return never reached the alias or
+    // the date, and the contract this screen is built on is that one submit
+    // reports every failure. A form with nothing in it at all is the
+    // exception — there is nothing else to report, and the create endpoint
+    // allows five a minute.
+    const nothingElseEntered =
+      title.trim() === "" && slug.trim() === "" && expiresAt === "";
+    if (url.trim() === "" && nothingElseEntered) {
+      const reported = { url: "Add the address this link opens." };
+      setErrors(reported);
+      focusFirstFailure({
+        errors: reported,
+        focusAtSubmit: focusAtSubmit.current,
+        submitted: payload(),
+        current: payload(),
+        controlForField: CONTROL_FOR_FIELD,
+        fieldOrder: FIELD_ORDER,
+      });
+      return;
+    }
+
     setErrors({});
     create.mutate(payload());
   };

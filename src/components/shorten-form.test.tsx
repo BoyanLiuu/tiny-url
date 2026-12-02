@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ShortenForm } from "@/components/shorten-form";
+import { createLink, listLinks } from "@/lib/api/links";
 import { configureMock, MOCK_HOST, resetMock } from "@/lib/api/mock";
 
 const RESTING_HELP =
@@ -22,10 +23,16 @@ const renderForm = (
     </QueryClientProvider>,
   );
 
+  const disclosure = screen.getByRole("button", { name: /^Add a/ });
+
   return {
     onShortened,
     input: screen.getByLabelText("Long link"),
+    alias: screen.getByLabelText(/^Alias/),
     submit: screen.getByRole("button", { name: "Shorten" }),
+    disclosure,
+    /** The two fields behind the disclosure only exist while it is open. */
+    toggleMore: () => userEvent.click(disclosure),
   };
 };
 
@@ -40,9 +47,16 @@ const cachedEmptyList = (client: QueryClient) =>
     counts: { all: 0, live: 0, ended: 0 },
   });
 
+/** The real seam, wrapped so "this was never sent" can be asserted. */
+vi.mock("@/lib/api/links", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/links")>();
+  return { ...actual, createLink: vi.fn(actual.createLink) };
+});
+
 beforeEach(() => {
   resetMock();
   configureMock({ latencyMs: 0 });
+  vi.mocked(createLink).mockClear();
 });
 
 describe("resting state", () => {
@@ -87,15 +101,56 @@ describe("while it is submitting", () => {
 });
 
 describe("the errors the design draws", () => {
-  it("asks for an address when the field is empty, without calling the API", async () => {
+  it("asks for an address when the field is empty, in words about it", async () => {
     const { onShortened, submit } = renderForm();
 
     await userEvent.click(submit);
 
+    await waitFor(() =>
+      expect(
+        screen.getByText("Paste the long address first."),
+      ).toBeInTheDocument(),
+    );
+    expect(onShortened).not.toHaveBeenCalled();
+  });
+
+  it("reports the alias and the date too when the address is empty", async () => {
+    const { alias, submit, toggleMore } = renderForm();
+
+    await userEvent.type(alias, "api");
+    await toggleMore();
+    await userEvent.type(screen.getByLabelText(/^Stop on/), "2020-01-01");
+    await userEvent.click(submit);
+
+    // Returning early on the empty address never reached these, so a hero
+    // submitted with three mistakes reported one of them.
+    await waitFor(() =>
+      expect(screen.getByText(/is reserved/)).toBeInTheDocument(),
+    );
+    expect(screen.getByText(/Pick today or a later date/)).toBeInTheDocument();
     expect(
       screen.getByText("Paste the long address first."),
     ).toBeInTheDocument();
-    expect(onShortened).not.toHaveBeenCalled();
+  });
+
+  it("opens the collapsed fields before moving focus into them", async () => {
+    const { input, submit, toggleMore } = renderForm();
+
+    await userEvent.type(input, "https://example.com/fine");
+    await toggleMore();
+    const stopOn = screen.getByLabelText(/^Stop on/);
+    await userEvent.type(stopOn, "2020-01-01");
+    // Put it away again: the only failure is now in a field nobody can see.
+    await toggleMore();
+
+    await userEvent.click(submit);
+
+    await waitFor(() =>
+      expect(screen.getByText(/Pick today or a later date/)).toBeVisible(),
+    );
+    // Opening and focusing in one batch left the field unmounted when the
+    // focus call ran, so the move the comment promised did nothing.
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Stop on/));
   });
 
   it("reports a private address in the design's own words", async () => {
@@ -186,5 +241,214 @@ describe("the dashboard afterwards", () => {
 
     await waitFor(() => expect(onShortened).toHaveBeenCalled());
     expect(client.getQueryState(LIST_KEY)?.isInvalidated).toBe(true);
+  });
+});
+
+describe("the alias field, visible on the homepage", () => {
+  it("offers an alias beside the address", () => {
+    renderForm();
+    expect(screen.getByLabelText("Alias")).toBeInTheDocument();
+  });
+
+  it("says an empty alias is fine, so it does not read as a requirement", () => {
+    renderForm();
+    expect(document.getElementById("home-alias-help")).toHaveTextContent(
+      "Leave it empty and we’ll generate one.",
+    );
+  });
+
+  it("uses the alias when one is given", async () => {
+    const { onShortened, input, submit } = renderForm();
+
+    await userEvent.type(input, "https://example.com/a");
+    await userEvent.type(screen.getByLabelText("Alias"), "spring");
+    await userEvent.click(submit);
+
+    await waitFor(() => expect(onShortened).toHaveBeenCalled());
+    expect(onShortened.mock.calls[0][0]).toContain("/spring");
+  });
+
+  it("reports the address and the alias together", async () => {
+    const { input, submit } = renderForm();
+
+    await userEvent.type(input, "example.com/no-scheme");
+    await userEvent.type(screen.getByLabelText("Alias"), "api");
+    await userEvent.click(submit);
+
+    await waitFor(() =>
+      expect(document.getElementById("long-url-help")).toHaveTextContent(
+        "full address",
+      ),
+    );
+    expect(document.getElementById("home-alias-help")).toHaveTextContent(
+      "reserved",
+    );
+  });
+});
+
+describe("the fields nobody needs, behind a disclosure", () => {
+  it("keeps them closed so the default path is one input and one button", () => {
+    renderForm();
+    expect(screen.queryByLabelText(/^Stop on/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { expanded: false })).toBeInTheDocument();
+  });
+
+  it("offers a title when signed in, since only the dashboard shows one", async () => {
+    renderForm();
+    await userEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.getByLabelText(/^Title/)).toBeInTheDocument();
+  });
+
+  it("offers no title when signed out, because nobody could ever read it", async () => {
+    configureMock({ signedIn: false });
+    renderForm();
+
+    await userEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.queryByLabelText(/^Title/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Stop on/)).toBeInTheDocument();
+  });
+
+  it("opens itself when a collapsed field is what failed", async () => {
+    const { input, submit } = renderForm();
+
+    await userEvent.type(input, "https://example.com/a");
+    await userEvent.click(screen.getByRole("button", { expanded: false }));
+    await userEvent.type(screen.getByLabelText(/^Stop on/), "2020-01-01");
+    // Put it away again, so the failure is behind a closed disclosure.
+    await userEvent.click(screen.getByRole("button", { expanded: true }));
+    await userEvent.click(submit);
+
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^Stop on/)).toBeInTheDocument(),
+    );
+    expect(document.getElementById("home-expires-help")).toHaveTextContent(
+      "Pick today or a later date",
+    );
+  });
+});
+
+describe("where the focus goes when the hero's submit fails", () => {
+  it("moves to the first field that failed", async () => {
+    const { input, alias, submit } = renderForm();
+
+    await userEvent.type(input, "http://127.0.0.1:3000");
+    await userEvent.type(alias, "api");
+    await userEvent.click(submit);
+
+    await waitFor(() =>
+      expect(screen.getByText(/is reserved/)).toBeInTheDocument(),
+    );
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("leaves focus alone once the user has kept typing", async () => {
+    configureMock({ latencyMs: 30 });
+    const { input, alias } = renderForm();
+
+    await userEvent.type(input, "http://127.0.0.1:300");
+    // Enter from the alias field, so focus is exactly where the submit came
+    // from and the identity half of the guard has nothing to say. Only the
+    // contents can tell waiting from typing — the check the create form had
+    // and the hero, after the helper was extracted, did not.
+    await userEvent.type(alias, "api{Enter}");
+    await userEvent.type(alias, "-x");
+
+    await waitFor(() =>
+      expect(screen.getByText(/Private and local/)).toBeInTheDocument(),
+    );
+    expect(document.activeElement).toBe(alias);
+  });
+
+  it("asks the keyboard not to capitalise or correct the alias", () => {
+    const { alias } = renderForm();
+
+    // Aliases are case-sensitive, so a phone's capitalisation does not fail —
+    // it quietly makes a different link than the one asked for.
+    expect(alias).toHaveAttribute("autocapitalize", "none");
+    expect(alias).toHaveAttribute("autocorrect", "off");
+    expect(alias).toHaveAttribute("autocomplete", "off");
+    expect(alias).toHaveAttribute("spellcheck", "false");
+  });
+});
+
+describe("the fields behind the disclosure", () => {
+  it("names what is set once they are put away", async () => {
+    const { input, toggleMore } = renderForm();
+
+    await userEvent.type(input, "https://example.com/a");
+    await toggleMore();
+    await userEvent.type(screen.getByLabelText(/^Stop on/), "2030-06-15");
+    await toggleMore();
+
+    // Collapsing keeps the value — losing a title to a closed panel would be
+    // worse — so an end date that shortens a link's life must be visible
+    // rather than riding along unseen.
+    expect(screen.getByText(/Set: stops 2030-06-15/)).toBeVisible();
+  });
+
+  it("is put away again once a link is made", async () => {
+    const { input, submit, toggleMore, onShortened } = renderForm();
+
+    await userEvent.type(input, "https://example.com/a");
+    await toggleMore();
+    await userEvent.type(screen.getByLabelText(/^Stop on/), "2030-06-15");
+    await userEvent.click(submit);
+
+    await waitFor(() => expect(onShortened).toHaveBeenCalled());
+    // The fields are cleared, so an open panel would sit over nothing.
+    expect(screen.queryByLabelText(/^Stop on/)).not.toBeInTheDocument();
+  });
+
+  it("says nothing when there is nothing to say", async () => {
+    const { toggleMore } = renderForm();
+
+    await toggleMore();
+    await toggleMore();
+
+    expect(screen.queryByText(/^Set:/)).not.toBeInTheDocument();
+  });
+
+  it("still sends what was put away, since it was never unset", async () => {
+    const { input, submit, toggleMore, onShortened } = renderForm();
+
+    await userEvent.type(input, "https://example.com/a");
+    await toggleMore();
+    await userEvent.type(screen.getByLabelText(/^Title/), "Summer sale");
+    await userEvent.type(screen.getByLabelText(/^Stop on/), "2030-06-15");
+    await toggleMore();
+    await userEvent.click(submit);
+
+    await waitFor(() => expect(onShortened).toHaveBeenCalled());
+    const [created] = (await listLinks()).links;
+    expect(created.title).toBe("Summer sale");
+    expect(created.expiresAt).toBe(
+      new Date(2030, 5, 15, 23, 59, 59, 999).toISOString(),
+    );
+  });
+});
+
+describe("a form with nothing in it", () => {
+  it("is not sent, because the endpoint allows five a minute", async () => {
+    const { submit, onShortened } = renderForm();
+
+    await userEvent.click(submit);
+
+    expect(
+      screen.getByText("Paste the long address first."),
+    ).toBeInTheDocument();
+    expect(onShortened).not.toHaveBeenCalled();
+    // Nothing else was entered, so there is nothing a round trip could add —
+    // and offline it would answer with the generic failure instead of this.
+    expect(createLink).not.toHaveBeenCalled();
+  });
+
+  it("puts the cursor in the field it is asking for", async () => {
+    const { input, submit } = renderForm();
+
+    await userEvent.click(submit);
+
+    // `focus.ts` exists so the two forms cannot diverge here, and this path
+    // was the one that still did.
+    expect(document.activeElement).toBe(input);
   });
 });

@@ -185,6 +185,19 @@ describe("a successful create", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
   });
 
+  it("does not send a form with nothing in it at all", async () => {
+    const { submit } = renderForm();
+
+    await userEvent.click(submit);
+
+    // Nothing else was entered, so a round trip could add nothing — and the
+    // create endpoint allows five a minute.
+    expect(
+      screen.getByText("Add the address this link opens."),
+    ).toBeInTheDocument();
+    expect(createLink).not.toHaveBeenCalled();
+  });
+
   it("asks for an address, in words about it being missing", async () => {
     const { submit } = renderForm();
 
@@ -305,7 +318,7 @@ describe("where the focus goes when a submit fails", () => {
 
   it("leaves focus alone when the field it was submitted from is still being typed in", async () => {
     configureMock({ latencyMs: 30 });
-    const { address, alias, submit } = renderForm();
+    const { address, alias } = renderForm();
 
     await userEvent.type(address, "http://127.0.0.1:300");
     await userEvent.type(alias, "api");

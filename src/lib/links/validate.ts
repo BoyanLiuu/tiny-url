@@ -108,6 +108,55 @@ export const normaliseTitle = (title: string | null | undefined) => {
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
+ * A timestamp, which is the other shape `expires_at` is ever written as.
+ *
+ * Wide enough for what a database actually returns — Postgres serialises
+ * microseconds, and an offset is written `+0000` or `+00:00` — and narrow
+ * enough to mean something: the hour, minute and second are bounded, because
+ * `T24:00:00Z` parses as the next day and `\d{2}` would wave it through.
+ *
+ * The offset has to carry its minutes, because a bare `+00` is valid ISO 8601
+ * and *not* something `Date` can read — and a shape this accepts that the
+ * parser then rejects is a rule claiming more than it keeps.
+ */
+const ISO_INSTANT =
+  /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,9})?)?(Z|[+-]([01]\d|2[0-3]):?[0-5]\d)$/;
+
+/**
+ * The instant a timestamp names, or null.
+ *
+ * Shaped first, then parsed, because `new Date` is lax to the point of being
+ * no check at all: `new Date("31 Dec 2026 junk")` is 1 July 2026, a date
+ * nobody wrote — and, stored, an expiry nobody chose.
+ *
+ * Shape is not enough on its own either. `2026-02-31T12:00:00Z` is correctly
+ * shaped and silently becomes 3 March, so the calendar date is read back the
+ * same way `endOfLocalDay` reads its own: a day that does not exist is not a
+ * day, whatever time is attached to it.
+ */
+const instantOrNull = (raw: string) => {
+  const parts = ISO_INSTANT.exec(raw);
+  if (parts === null) return null;
+
+  const [year, month, day] = [
+    Number(parts[1]),
+    Number(parts[2]),
+    Number(parts[3]),
+  ];
+  const asDay = new Date(Date.UTC(year, month - 1, day));
+  if (
+    asDay.getUTCFullYear() !== year ||
+    asDay.getUTCMonth() !== month - 1 ||
+    asDay.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+/**
  * Returns the expiry to store, or null for "never stops".
  *
  * **A date with no time is a day in the viewer's calendar, not an instant.**
@@ -152,9 +201,9 @@ export const normaliseExpiry = (
 
   const raw = expiresAt.trim();
   const parts = DATE_ONLY.exec(raw);
-  const date = parts === null ? new Date(raw) : endOfLocalDay(parts);
+  const date = parts === null ? instantOrNull(raw) : endOfLocalDay(parts);
 
-  if (Number.isNaN(date.getTime())) {
+  if (date === null || Number.isNaN(date.getTime())) {
     throw new ApiError("invalid-expiry", "That is not a date.");
   }
 
@@ -189,6 +238,60 @@ export const instantFromDateInput = (value: string) => {
   } catch {
     return value;
   }
+};
+
+/**
+ * The instant an expiry names, or null when the value cannot be read as one.
+ *
+ * For reading an expiry back rather than setting one, so unlike
+ * `normaliseExpiry` it does not judge whether the moment has passed — the
+ * 410 page's date always has. It takes `unknown` because its callers are
+ * query strings and other untrusted input, and it answers null rather than
+ * throwing because there is nothing to report to: the page shows the sentence
+ * without a date.
+ *
+ * A calendar day that does not exist answers null too. `new Date("2026-02-31")`
+ * is quietly 2 March, which is how a date this module refuses to convert still
+ * reached a reader — as a day nobody picked.
+ */
+export const instantFromExpiry = (value: unknown): string | null => {
+  if (typeof value !== "string") return null;
+
+  const raw = value.trim();
+  if (raw === "") return null;
+
+  if (DATE_ONLY.test(raw)) {
+    const instant = instantFromDateInput(raw);
+    // Unchanged means the conversion refused it — see `endOfLocalDay`.
+    return instant === raw ? null : instant;
+  }
+
+  return instantOrNull(raw)?.toISOString() ?? null;
+};
+
+/**
+ * The expiry to show, in the shape it should be shown in — or null when the
+ * value cannot be read as one.
+ *
+ * Keeps the two shapes apart rather than flattening both to an instant,
+ * because they are printed differently: a calendar day needs no timezone and
+ * an instant needs the reader's, and this runs on a server that is neither.
+ * See `EndedOn`.
+ *
+ * It returns the value rather than vouching for the caller's copy. A
+ * predicate here meant the trimmed string was judged and the untrimmed one
+ * passed on, so ` 2026-10-31` — whitespace `trim` removes and `Date` refuses
+ * — was approved and then thrown on.
+ */
+export const showableExpiry = (value: unknown): string | null => {
+  if (typeof value !== "string") return null;
+
+  const raw = value.trim();
+  if (DATE_ONLY.test(raw)) {
+    return instantFromDateInput(raw) === raw ? null : raw;
+  }
+
+  return instantOrNull(raw)?.toISOString() ?? null;
 };
 
 /**
@@ -246,6 +349,16 @@ export const sameExpiryDay = (
 
   return left.toDateString() === right.toDateString();
 };
+
+/**
+ * Whether a value is shaped like a slug — §4's `^[a-zA-Z0-9_-]{3,32}$`.
+ *
+ * For displaying one that came from outside, where the question is only
+ * whether it could be a short code at all. Says nothing about reserved words
+ * or whether a link exists; `assertValidAlias` is the rule for claiming one.
+ */
+export const isSlugShaped = (value: unknown): value is string =>
+  typeof value === "string" && SLUG_PATTERN.test(value);
 
 export const assertValidAlias = (alias: string) => {
   if (!SLUG_PATTERN.test(alias)) {

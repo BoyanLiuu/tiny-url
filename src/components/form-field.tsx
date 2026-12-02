@@ -11,6 +11,7 @@ export const FormField = ({
   id,
   label,
   optional = false,
+  labelHidden = false,
   hint,
   error,
   children,
@@ -18,13 +19,20 @@ export const FormField = ({
   id: string;
   label: string;
   optional?: boolean;
+  /** For the hero, where the heading above already says what the field takes. */
+  labelHidden?: boolean;
   hint?: string;
   error?: string;
   children: React.ReactNode;
 }) => (
   <div className="flex flex-col gap-2xs">
-    <label htmlFor={id} className="text-sm">
+    <label htmlFor={id} className={labelHidden ? "sr-only" : "text-sm"}>
       {label}
+      {/*
+       * Rendered even when the label is hidden: hidden means hidden from
+       * sight, and a screen reader is then the only thing reading the label
+       * at all, so suppressing it there suppresses it for its one audience.
+       */}
       {optional && <span className="text-muted"> (optional)</span>}
     </label>
 

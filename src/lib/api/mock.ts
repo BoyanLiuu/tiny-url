@@ -211,6 +211,26 @@ export const mockCreateLink = async (
   const unsafe = unsafeDestinationIssue(url);
   if (unsafe !== null) issues.push(unsafe);
 
+  // Anonymous, 30 days is a ceiling. §8 calls it the only layer limiting
+  // damage from abuse nobody noticed, and the plan says signing in is what
+  // buys a link with no end date — both of which naming 2099 in the field the
+  // homepage now offers would undo. Reported rather than quietly clamped:
+  // these forms' whole contract is that a value the server will not honour
+  // comes back as the field's own failure.
+  const anonymousLimit = iso(ANONYMOUS_EXPIRY_DAYS);
+  if (
+    !settings.signedIn &&
+    chosenExpiry !== null &&
+    chosenExpiry !== undefined &&
+    chosenExpiry > anonymousLimit
+  ) {
+    issues.push({
+      field: "expiresAt",
+      code: "invalid-expiry",
+      message: `Without an account a link can last ${ANONYMOUS_EXPIRY_DAYS} days at most.`,
+    });
+  }
+
   if (alias !== "" && store.some((link) => link.slug === alias)) {
     issues.push({
       field: "slug",
@@ -231,14 +251,9 @@ export const mockCreateLink = async (
 
   nextId += 1;
 
-  // An explicit date wins; without one, an anonymous link still gets the
-  // 30-day default that limits the damage of abuse nobody noticed.
-  const expiresAt =
-    chosenExpiry !== null && chosenExpiry !== undefined
-      ? chosenExpiry
-      : settings.signedIn
-        ? null
-        : iso(ANONYMOUS_EXPIRY_DAYS);
+  // An explicit date wins — anything past the anonymous ceiling was refused
+  // above — and without one, only a session buys a link that never stops.
+  const expiresAt = chosenExpiry ?? (settings.signedIn ? null : anonymousLimit);
 
   const link: Link = {
     id: `lnk_${nextId}`,
