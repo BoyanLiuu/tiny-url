@@ -37,7 +37,7 @@ export default function Home() {
        * screen the reader has to scroll past before the product appears, and
        * `app.css` drops it at the same breakpoint for the same reason.
        */}
-      <div className="grid items-center py-xl sm:py-2xl lg:min-h-[calc(100dvh-4rem)]">
+      <div className="grid items-center py-xl sm:py-2xl lg:min-h-[calc(100dvh-var(--bar-height))]">
         <ShortenHero
           sampleShortUrl={SAMPLE_SHORT_URL}
           heading={

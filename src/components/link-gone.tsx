@@ -85,7 +85,7 @@ const Sheet = ({
   // viewport less the 64px bar, the sheet is 34rem, and the heading is `4xl`
   // over 16ch — not the `display` size the base layer gives an `h1`, which
   // renders this a third smaller than drawn.
-  <main className="container-page grid min-h-[calc(100dvh-4rem)] place-items-center py-2xl">
+  <main className="container-page grid min-h-[calc(100dvh-var(--bar-height))] place-items-center py-2xl">
     <div className="flex w-full max-w-[34rem] flex-col items-start gap-md px-xl">
       <h1 className="max-w-[16ch] text-4xl">{title}</h1>
 
@@ -97,10 +97,7 @@ const Sheet = ({
 
       {children}
 
-      <NextLink
-        href="/"
-        className="w-fit rounded-input bg-ink px-lg py-sm text-sm text-cotton no-underline"
-      >
+      <NextLink href="/" className="btn-ink w-fit no-underline">
         Shorten a link
       </NextLink>
     </div>

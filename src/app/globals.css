@@ -92,12 +92,20 @@
   --rule-hair: 1px;
 
   /*
-   * Control heights, from `app.css`. Omitted by the first port, which is why
-   * every button in the app was as tall as its own text plus padding — 29px
-   * for Copy, 30px for Sign in — where the design asks for 40 and 48.
+   * `app.css`'s own `:root` block, all eight of them.
+   *
+   * This is the gap that made the port look like a rebuild of the design
+   * rather than the design: the port read `tokens.css` and stopped, and
+   * `app.css` keeps eight tokens of its own. Four arrived late (`--text-4xl`
+   * to `--text-7xl`, which is why the hero first rendered at half size), the
+   * control heights later still (which is why Copy measured 29px against the
+   * design's 40). These are the last two. The port's token set now equals the
+   * design's, which is the check that would have caught any of it.
    */
   --control: 40px;
   --control-lg: 48px;
+  --bar-height: 64px;
+  --radius-groove: 12px;
 
   /* `hallmark/cotton.svg`, copied into `public/`: the grain every card carries. */
   --tex-cotton: url("/cotton.svg");
@@ -268,6 +276,73 @@
 }
 
 /*
+ * ---------- The groove, from `hallmark/app.css` ----------
+ *
+ * The design's choice-of-two-to-four: a channel pressed into the page with a
+ * cotton card riding in it. The port drew the same choices as loose pills on
+ * the page's own ground, so the selected one floated rather than sitting in a
+ * track — and `--press-groove`, which is the channel, went unused.
+ *
+ * Three utilities rather than the design's `input:checked + label`, because
+ * this app's segmented controls are `<button aria-pressed>` and not radios.
+ * The markup is left alone; only the surface changes.
+ */
+@utility groove {
+  display: inline-flex;
+  /*
+   * Wrapping, which the design's own groove does not need: it draws three
+   * options and this app's range control has four, and four nowrap cards came
+   * to 332px inside a 288px column — "All time" sat 28px past a 320px screen
+   * with `overflow-x: clip` hiding it. The channel takes a second row instead.
+   */
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: var(--spacing-3xs);
+  margin: 0;
+  padding: var(--spacing-3xs);
+  border: 0;
+  border-radius: var(--radius-groove);
+  background: var(--color-paper-2);
+  box-shadow: var(--press-groove);
+}
+
+@utility groove-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-height: 36px;
+  padding-inline: var(--spacing-md);
+  /* Inset from the channel by its own padding, so the card's corners sit
+     concentric with the track's rather than crossing them. */
+  border-radius: calc(var(--radius-groove) - 3px);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color var(--dur-short) var(--ease-out);
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--color-ink);
+    }
+  }
+}
+
+/*
+ * The selected card. Doubled for specificity, for the same reason `btn-sm` is:
+ * it overrides `groove-item`'s muted text, and Tailwind orders custom
+ * utilities itself.
+ */
+@layer utilities {
+  .groove-on.groove-on {
+    background-color: var(--color-cotton);
+    background-image: var(--tex-cotton);
+    color: var(--color-print);
+    box-shadow: var(--edge-stock), var(--cast-stock);
+  }
+}
+
+/*
  * ---------- The control layer, from `hallmark/app.css` ----------
  *
  * The first port carried the design's colours, type and spacing but none of
@@ -377,7 +452,73 @@
 }
 
 /*
- * The small grade, which has to beat the two above it.
+ * `app.css`'s `.btn--danger`: a grade with error-coloured type, not a filled
+ * red button. Doubled for specificity, because it overrides the grade's own
+ * `color` and a bare `text-error` would be resolved by Tailwind's ordering.
+ *
+ * The hover is spelled out rather than inherited. `btn-quiet` turns its icon
+ * to `--ink` on hover, and a destructive control that loses its colour at the
+ * moment the pointer is on it has it backwards — this project marks delete as
+ * dangerous at rest, where the design waits for the hover to say so.
+ */
+@layer utilities {
+  .btn-danger.btn-danger,
+  .btn-danger.btn-danger:hover {
+    color: var(--color-error);
+  }
+}
+
+/*
+ * A filled destructive primary, which the design does not have — its danger
+ * control is `btn-danger` above: a card of stock with red type.
+ *
+ * Kept as a deliberate divergence, for one button only — the final confirm in
+ * the delete dialog, behind a typed link name. Following the design there would
+ * make the most destructive action in the app the quietest thing on its own
+ * dialog. What it does take from the design is the geometry and the press, so
+ * it is not the one control in the app that stays still under the pointer.
+ */
+@utility btn-error {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  min-height: var(--control-lg);
+  padding-inline: var(--spacing-lg);
+  border: 0;
+  border-radius: var(--radius-stock);
+  font: 500 var(--text-md) / 1 var(--font-body);
+  white-space: nowrap;
+  text-decoration: none;
+  background: var(--color-error);
+  color: var(--color-cotton);
+  box-shadow: var(--cast-stock);
+  transition:
+    transform var(--dur-micro) var(--ease-out),
+    box-shadow var(--dur-short) var(--ease-out);
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: var(--cast-stock-lift);
+    }
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: none;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    transform: none;
+    box-shadow: var(--cast-stock);
+  }
+}
+
+/*
+ * The small grade, which has to beat the three above it.
  *
  * It cannot do that as an `@utility`: Tailwind sorts custom utilities into its
  * own order, not the order they are written, and it put `.btn-sm` *before*
@@ -420,11 +561,22 @@
     background-color var(--dur-short) var(--ease-out),
     color var(--dur-short) var(--ease-out);
 
-  /* 44px of thumb around a 36px square. */
+  /*
+   * 44px of thumb on the axis that is short, and not a pixel sideways.
+   *
+   * The design pads all four sides, which assumes nothing sits 4px away. In
+   * the list's actions cell three of these sit in a 4px-gap row, and an
+   * absolutely-positioned pad reaching into that gap is painted over by
+   * whichever sibling comes later in the DOM — so every pixel between Edit
+   * and Delete belonged to *Delete*, and a miss to the right of the pencil
+   * opened the delete dialog. 36px is already a fine horizontal target; the
+   * height is the only thing under 44.
+   */
   &::before {
     content: "";
     position: absolute;
-    inset: -4px;
+    inset-block: -4px;
+    inset-inline: 0;
   }
 
   @media (hover: hover) {
@@ -479,6 +631,21 @@
 }
 
 /*
+ * The same paper, lifted — `app.css`'s own `dialog` rule. One utility rather
+ * than `surface-stock shadow-stock-lift`, because both set `box-shadow` at the
+ * same specificity and Tailwind, not this file, would decide which won.
+ */
+@utility surface-stock-lift {
+  background-color: var(--color-cotton);
+  background-image:
+    linear-gradient(100deg, var(--color-cotton), transparent 45%),
+    var(--tex-cotton);
+  color: var(--color-print);
+  border-radius: var(--radius-stock);
+  box-shadow: var(--edge-stock), var(--cast-stock-lift);
+}
+
+/*
  * The one settled state in the design: ink pressed into paper, with the grain
  * of the stock showing through it. The filter it names is in the root layout —
  * a `filter: url()` pointing at nothing renders the element not at all, so the
@@ -507,8 +674,11 @@
     scroll-behavior: auto !important;
   }
 
+  /* Every grade that moves, `btn-error` included — it was added after this
+     rule and shifted its 1px for a reader who asked for no motion. */
   .btn-ink,
-  .btn-card {
+  .btn-card,
+  .btn-error {
     &:hover,
     &:active {
       transform: none;

@@ -193,10 +193,7 @@ export const LinksView = () => {
             {countLine()}
           </p>
         </div>
-        <NextLink
-          href="/dashboard/new"
-          className="rounded-input bg-ink px-lg py-sm text-sm text-cotton no-underline"
-        >
+        <NextLink href="/dashboard/new" className="btn-ink no-underline">
           New link
         </NextLink>
       </div>

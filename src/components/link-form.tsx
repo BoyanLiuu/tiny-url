@@ -299,17 +299,10 @@ export const LinkForm = () => {
       )}
 
       <div className="flex items-center gap-sm border-t border-rule pt-xl">
-        <button
-          type="submit"
-          disabled={create.isPending}
-          className="rounded-input bg-ink px-lg py-sm text-sm text-cotton disabled:opacity-60"
-        >
+        <button type="submit" disabled={create.isPending} className="btn-ink">
           {create.isPending ? "Creating…" : "Create link"}
         </button>
-        <NextLink
-          href="/dashboard"
-          className="rounded-input border border-rule-2 bg-cotton px-lg py-sm text-sm no-underline"
-        >
+        <NextLink href="/dashboard" className="btn-card no-underline">
           Cancel
         </NextLink>
       </div>

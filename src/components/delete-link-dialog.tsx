@@ -71,7 +71,7 @@ export const DeleteLinkDialog = ({
         if (!pending) onCancel();
       }}
       aria-labelledby="delete-title"
-      className="m-auto w-[min(92vw,30rem)] rounded-stock bg-cotton p-xl shadow-stock backdrop:bg-ink/20"
+      className="m-auto w-[min(92vw,30rem)] surface-stock-lift p-xl backdrop:bg-ink/20"
     >
       {link !== null && (
         <div className="flex flex-col gap-md">
@@ -112,7 +112,7 @@ export const DeleteLinkDialog = ({
               spellCheck={false}
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
-              className="rounded-input border border-rule-2 bg-paper px-sm py-xs font-outlier text-sm"
+              className="min-h-[var(--control)] rounded-input border border-rule-2 bg-paper px-sm font-outlier text-sm transition-colors hover:bg-paper-2"
             />
           </div>
 
@@ -128,7 +128,7 @@ export const DeleteLinkDialog = ({
               type="button"
               onClick={onCancel}
               disabled={pending}
-              className="rounded-input border border-rule-2 bg-paper px-md py-xs text-sm disabled:opacity-60"
+              className="btn-sm btn-card"
             >
               Keep it
             </button>
@@ -136,7 +136,7 @@ export const DeleteLinkDialog = ({
               type="button"
               onClick={onConfirm}
               disabled={pending || !armed}
-              className="rounded-input bg-error px-md py-xs text-sm text-cotton disabled:opacity-60"
+              className="btn-sm btn-error"
             >
               {pending ? "Deleting…" : "Delete for good"}
             </button>

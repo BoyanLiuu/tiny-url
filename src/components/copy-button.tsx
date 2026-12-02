@@ -69,7 +69,7 @@ export const CopyButton = ({
         type="button"
         onClick={copy}
         aria-label={`Copy the link for ${name}`}
-        className="grid place-items-center rounded-input border border-rule-2 p-2xs"
+        className="btn-quiet"
       >
         {result === "copied" ? (
           <Check aria-hidden="true" className="size-[14px]" />

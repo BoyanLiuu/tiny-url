@@ -158,7 +158,7 @@ const LinkRow = ({
           <NextLink
             href={`/dashboard/${link.id}/edit`}
             aria-label={`Edit ${name}`}
-            className="grid place-items-center rounded-input border border-rule-2 p-2xs no-underline"
+            className="btn-quiet no-underline"
           >
             <Pencil aria-hidden="true" className="size-[14px]" />
           </NextLink>
@@ -166,7 +166,7 @@ const LinkRow = ({
             type="button"
             onClick={() => onDelete(link)}
             aria-label={`Delete ${name}`}
-            className="grid place-items-center rounded-input border border-rule-2 p-2xs text-error"
+            className="btn-danger btn-quiet"
           >
             <Trash2 aria-hidden="true" className="size-[14px]" />
           </button>

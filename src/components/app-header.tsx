@@ -59,7 +59,7 @@ export const AppHeaderChrome = ({ pathname }: { pathname: string | null }) => {
        * was over at 320, and keeps both tabs reachable — the alternative
        * leaves the breadcrumb as the only way back to the list.
        */}
-      <div className="container-page flex h-16 items-center gap-sm sm:gap-lg">
+      <div className="container-page flex h-[var(--bar-height)] items-center gap-sm sm:gap-lg">
         <Wordmark />
 
         <nav className="flex gap-2xs" aria-label="Dashboard">
@@ -70,8 +70,20 @@ export const AppHeaderChrome = ({ pathname }: { pathname: string | null }) => {
                 key={tab.href}
                 href={tab.href}
                 aria-current={current ? "page" : undefined}
-                className={`rounded-input px-sm py-2xs text-sm no-underline ${
-                  current ? "bg-paper-3 text-ink" : "text-muted"
+                // `app.css`'s `.bar__nav a`: `--control` tall, and an
+                // uncurrent tab takes the same ground on hover that the
+                // current one holds permanently.
+                //
+                // Without its `white-space: nowrap`, which is the one line of
+                // that rule that cannot come with it. The design hides this
+                // nav below 60rem so its tabs never have to wrap; this header
+                // keeps them, and on one line they take 168px where two tabs
+                // and an account have 105px — the row needed 362px of a 320px
+                // screen, and `overflow-x: clip` cut "Sign out" off silently.
+                className={`inline-flex min-h-[var(--control)] items-center rounded-input px-sm text-sm font-[500] no-underline transition-colors ${
+                  current
+                    ? "bg-paper-3 text-ink"
+                    : "text-muted hover:bg-paper-2 hover:text-ink"
                 }`}
               >
                 {tab.label}

@@ -72,11 +72,7 @@ export const LinksError = ({ onRetry }: { onRetry: () => void }) => (
      * behind a failed first load, so the retry puts the whole view back into
      * its loading state and the skeleton is the answer to the click.
      */}
-    <button
-      type="button"
-      onClick={onRetry}
-      className="rounded-input bg-ink px-md py-xs text-sm text-cotton"
-    >
+    <button type="button" onClick={onRetry} className="btn-sm btn-ink">
       Try again
     </button>
   </div>
@@ -103,7 +99,7 @@ export const LinksStale = ({
       type="button"
       onClick={onRetry}
       disabled={retrying}
-      className="rounded-input border border-rule-2 bg-cotton px-md py-2xs text-sm disabled:opacity-60"
+      className="btn-sm btn-card"
     >
       {retrying ? "Trying…" : "Try again"}
     </button>
@@ -120,11 +116,7 @@ export const LinksNoMatch = ({ onClear }: { onClear: () => void }) => (
     <p className="text-sm text-muted">
       No links match. Clear the search or show all links.
     </p>
-    <button
-      type="button"
-      onClick={onClear}
-      className="rounded-input border border-rule-2 bg-cotton px-md py-xs text-sm"
-    >
+    <button type="button" onClick={onClear} className="btn-sm btn-card">
       Clear search
     </button>
   </div>
@@ -173,7 +165,7 @@ export const LinksPager = ({
           type="button"
           onClick={() => onPage(page - 1)}
           disabled={page <= 1}
-          className="rounded-input border border-rule-2 bg-cotton px-md py-xs text-sm disabled:opacity-40"
+          className="btn-sm btn-card"
         >
           Previous
         </button>
@@ -184,7 +176,7 @@ export const LinksPager = ({
           type="button"
           onClick={() => onPage(page + 1)}
           disabled={page >= lastPage}
-          className="rounded-input border border-rule-2 bg-cotton px-md py-xs text-sm disabled:opacity-40"
+          className="btn-sm btn-card"
         >
           Next
         </button>

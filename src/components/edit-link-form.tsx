@@ -295,16 +295,12 @@ export const EditLinkForm = ({ link }: { link: Link }) => {
         )}
 
         <div className="flex items-center gap-sm pt-xl">
-          <button
-            type="submit"
-            disabled={save.isPending}
-            className="rounded-input bg-ink px-lg py-sm text-sm text-cotton disabled:opacity-60"
-          >
+          <button type="submit" disabled={save.isPending} className="btn-ink">
             {save.isPending ? "Saving…" : "Save changes"}
           </button>
           <NextLink
             href={`/dashboard/${link.id}`}
-            className="rounded-input border border-rule-2 bg-cotton px-lg py-sm text-sm no-underline"
+            className="btn-card no-underline"
           >
             Cancel
           </NextLink>
@@ -330,7 +326,10 @@ export const EditLinkForm = ({ link }: { link: Link }) => {
             remove.reset();
             setConfirmingDelete(true);
           }}
-          className="rounded-input border border-error bg-cotton px-md py-xs text-sm text-error"
+          // The design's danger grade: a card of stock with error-coloured
+          // type. The error *border* this had is dropped — the box around it
+          // already carries one, and two is the panel shouting twice.
+          className="btn-sm btn-danger btn-card"
         >
           Delete link
         </button>

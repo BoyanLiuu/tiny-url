@@ -121,7 +121,7 @@ export const LinkDetailView = ({ id }: { id: string }) => {
       {link.data !== undefined && <HeaderCard link={link.data} />}
 
       <div className="flex flex-wrap items-center justify-between gap-md">
-        <fieldset className="flex items-center gap-2xs border-0 p-0">
+        <fieldset className="groove">
           <legend className="sr-only">Range</legend>
           {RANGES.map((option) => (
             <button
@@ -129,9 +129,7 @@ export const LinkDetailView = ({ id }: { id: string }) => {
               type="button"
               aria-pressed={range === option.value}
               onClick={() => setRange(option.value)}
-              className={`rounded-pill px-md py-2xs text-sm ${
-                range === option.value ? "bg-cotton shadow-stock" : "text-muted"
-              }`}
+              className={`groove-item ${range === option.value ? "groove-on" : ""}`}
             >
               {option.label}
             </button>
@@ -156,7 +154,7 @@ export const LinkDetailView = ({ id }: { id: string }) => {
           <button
             type="button"
             onClick={() => void stats.refetch()}
-            className="rounded-input bg-ink px-md py-xs text-sm text-cotton"
+            className="btn-sm btn-ink"
           >
             Try again
           </button>
@@ -261,7 +259,7 @@ const Figure = ({
  * mechanism that does not exist.
  */
 const HeaderCard = ({ link }: { link: Link }) => (
-  <article className="flex flex-col gap-md rounded-stock bg-cotton p-xl shadow-stock">
+  <article className="flex flex-col gap-md surface-stock p-xl">
     <div className="flex flex-wrap items-start justify-between gap-md">
       {/* `min-w-0` so the column can shrink: the short address is one
           unbreakable run in a monospace face, and as a flex item's
@@ -301,7 +299,7 @@ const HeaderCard = ({ link }: { link: Link }) => (
         <LinkStatusChip link={link} />
         <NextLink
           href={`/dashboard/${link.id}/edit`}
-          className="rounded-input border border-rule-2 bg-paper px-md py-xs text-sm no-underline"
+          className="btn-sm btn-card no-underline"
         >
           Edit link
         </NextLink>

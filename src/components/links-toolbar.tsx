@@ -90,7 +90,7 @@ export const LinksToolbar = ({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-md py-md">
-      <fieldset className="flex items-center gap-2xs border-0 p-0">
+      <fieldset className="groove">
         <legend className="sr-only">Show</legend>
         {CHIPS.map((chip) => {
           const selected = status === chip.value;
@@ -100,12 +100,12 @@ export const LinksToolbar = ({
               type="button"
               aria-pressed={selected}
               onClick={() => onStatusChange(chip.value)}
-              className={`rounded-pill px-md py-2xs text-sm ${
-                selected ? "bg-cotton shadow-stock" : "text-muted"
-              }`}
+              className={`groove-item ${selected ? "groove-on" : ""}`}
             >
               {chip.label}{" "}
-              <span className="text-xs text-muted tabular">
+              {/* `app.css`'s `.groove .count`: muted, mono and tabular, so
+                  the numbers do not shuffle the labels as they change. */}
+              <span className="font-outlier text-xs text-muted tabular">
                 {counts?.[chip.value] ?? "—"}
               </span>
             </button>
@@ -130,7 +130,10 @@ export const LinksToolbar = ({
           placeholder="Title, alias or address"
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
-          className="w-full rounded-input border border-rule-2 bg-cotton py-xs pr-md pl-9 text-sm sm:w-[22rem]"
+          // `--control` tall and shading on hover, like every other field —
+          // `fieldClassName` cannot be reused here because the icon needs the
+          // left padding and the box needs its own width.
+          className="min-h-[var(--control)] w-full rounded-input border border-rule-2 bg-cotton pr-md pl-9 text-sm transition-colors hover:bg-paper-2 sm:w-[22rem]"
         />
       </div>
     </div>
