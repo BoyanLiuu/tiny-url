@@ -1,4 +1,6 @@
-import { AppHeader } from "@/components/app-header";
+import { Suspense } from "react";
+
+import { AppHeader, AppHeaderChrome } from "@/components/app-header";
 
 /**
  * The dashboard's own shell. The design replaces the marketing header here
@@ -10,7 +12,9 @@ export default function DashboardLayout({
 }: LayoutProps<"/dashboard">) {
   return (
     <>
-      <AppHeader />
+      <Suspense fallback={<AppHeaderChrome pathname={null} />}>
+        <AppHeader />
+      </Suspense>
       {children}
     </>
   );

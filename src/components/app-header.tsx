@@ -18,7 +18,10 @@ const TABS = [
  * prefix test alone is wrong: `/dashboard/new` is under `/dashboard` and is
  * its own tab.
  */
-const isCurrent = (href: string, pathname: string) => {
+const isCurrent = (href: string, pathname: string | null) => {
+  // Null while the boundary's fallback renders: the path is not known yet, so
+  // nothing is current rather than guessing and flickering.
+  if (pathname === null) return false;
   if (href === "/dashboard/new") return pathname === "/dashboard/new";
   return pathname.startsWith("/dashboard") && pathname !== "/dashboard/new";
 };
@@ -35,15 +38,19 @@ const initials = (name: string) => {
 };
 
 /**
- * The signed-in header. The design swaps the marketing one for this: tabs,
- * the account, and Sign out.
+ * The signed-in header's markup, with the current tab passed in rather than
+ * read. The design swaps the marketing header for this: tabs, the account,
+ * and Sign out. There is no session until step 7, so the account shown is the
+ * mock owner and Sign out goes nowhere; Clerk's own components replace both.
  *
- * There is no session until step 7, so the account shown is the mock owner and
- * Sign out goes nowhere. Clerk's own components replace both.
+ * It is split from the read because `usePathname` is runtime data under
+ * `cacheComponents`: on a static route Next knows the path at build time, but
+ * a dynamic segment like `/dashboard/[id]` makes it unknowable, and the build
+ * fails unless the read sits inside a Suspense boundary. Rendering this with
+ * `pathname={null}` is that boundary's fallback, so the header is present from
+ * the first paint with no tab marked yet, rather than a gap where it belongs.
  */
-export const AppHeader = () => {
-  const pathname = usePathname();
-
+export const AppHeaderChrome = ({ pathname }: { pathname: string | null }) => {
   return (
     <header className="border-b border-rule bg-paper">
       <div className="container-page flex h-16 items-center gap-lg">
@@ -87,3 +94,6 @@ export const AppHeader = () => {
     </header>
   );
 };
+
+/** Reads the path and hands it to the chrome. Must render inside Suspense. */
+export const AppHeader = () => <AppHeaderChrome pathname={usePathname()} />;

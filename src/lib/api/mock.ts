@@ -25,6 +25,8 @@ import {
   type LinkQuery,
   type LinkRange,
   type LinkStatusFilter,
+  type SeriesPoint,
+  type Breakdown,
   type Stats,
   type UpdateLinkInput,
 } from "@/lib/api/types";
@@ -387,25 +389,91 @@ export const mockDeleteLink = async (id: string): Promise<void> => {
   store = store.filter((candidate) => candidate.id !== id);
 };
 
-const DAYS_IN_RANGE: Record<LinkRange, number> = {
-  "24h": 1,
-  "7d": 7,
-  "30d": 30,
-  all: 45,
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * How many of `n` buckets the quiet rule drops — every fifth offset except
+ * the newest, which is excluded so the chart never ends on a gap.
+ *
+ * The generator and the rate have to agree about this, and the number is the
+ * difference between a series that sums to the link's own total and one that
+ * is a fifth short of it.
+ */
+const quietBuckets = (n: number) => Math.floor(Math.max(n - 1, 0) / 5);
+
+/** The longest "all time" window, however old the link is. */
+const ALL_TIME_DAYS = 45;
+
+/** How wide a bucket is for each range. 24 hours is the only hourly one. */
+const GRANULARITY: Record<LinkRange, "hour" | "day"> = {
+  "24h": "hour",
+  "7d": "day",
+  "30d": "day",
+  all: "day",
 };
 
+/**
+ * The link's own age in days, uncapped.
+ *
+ * The display window is capped at `ALL_TIME_DAYS`; the *rate* must not be, and
+ * reusing the cap here gave a link older than it a per-day figure as many
+ * times too high as it was too old. Exported for that test: no seed is older
+ * than the cap, so the only way to exercise it is to hand it one.
+ */
+export const ageInDays = (link: Link, now: number) =>
+  Math.max(Math.ceil((now - new Date(link.createdAt).getTime()) / DAY_MS), 1);
+
+/**
+ * How many buckets a range covers.
+ *
+ * "All time" is as long as the link has existed, capped — a fixed window drew
+ * clicks on days before the link was made, under a caption saying *every day
+ * since it was made*.
+ *
+ * Exported for its own test: no seeded link is older than the cap, so the only
+ * way to exercise that branch is to hand it one.
+ */
+export const bucketsFor = (range: LinkRange, link: Link, now: number) => {
+  if (range === "24h") return 24;
+  if (range === "7d") return 7;
+  if (range === "30d") return 30;
+
+  return Math.min(ageInDays(link, now), ALL_TIME_DAYS);
+};
+
+/**
+ * One breakdown table.
+ *
+ * `tail` is the aggregate row — "Other sources" — and it stays last however
+ * large it is. Sorted with the rest it lands mid-table and reads as a source
+ * or a country of its own; the design puts it at the bottom, and a bucket of
+ * everything else is not a peer of the things it holds.
+ */
 const breakdown = (
   entries: [string, number][],
   total: number,
-): { name: string; clicks: number }[] => {
-  const weight = entries.reduce((sum, [, share]) => sum + share, 0);
-  return entries
-    .map(([name, share]) => ({
-      name,
-      clicks: Math.round((share / weight) * total),
-    }))
-    .filter((row) => row.clicks > 0)
+  tail: [string, number] | null = null,
+): Breakdown[] => {
+  const weight = [...entries, ...(tail === null ? [] : [tail])].reduce(
+    (sum, [, share]) => sum + share,
+    0,
+  );
+  const row = ([name, share]: [string, number]): Breakdown => ({
+    name,
+    clicks: Math.round((share / weight) * total),
+  });
+
+  const rows = entries
+    .map(row)
+    .filter((entry) => entry.clicks > 0)
     .sort((a, b) => b.clicks - a.clicks);
+
+  if (tail !== null) {
+    const last = row(tail);
+    if (last.clicks > 0) rows.push(last);
+  }
+  return rows;
 };
 
 export const mockGetStats = async (
@@ -420,80 +488,144 @@ export const mockGetStats = async (
     throw new ApiError("not-found", "That link does not exist.");
   }
 
-  const days = DAYS_IN_RANGE[range];
-  const series: { day: string; clicks: number }[] = [];
+  const now = Date.now();
+  const granularity = GRANULARITY[range];
+  const buckets = bucketsFor(range, link, now);
+  const step = granularity === "hour" ? HOUR_MS : DAY_MS;
 
-  // Deliberately sparse: quiet days are absent, not zero. §6 fills gaps
-  // client-side, and a dense series here would hide whether that works.
+  // **A total, then spread over the buckets that will carry it.**
   //
-  // The arithmetic is deliberately not random. Both expressions are pure
-  // functions of the day's offset, so the same link draws the same chart on
-  // every reload — a mock that varies makes every screenshot and every
-  // Playwright assertion differ between runs for no reason. The constants are
-  // coprime with their moduli, which is all they are chosen for: it spreads
-  // the quiet days and the volumes around instead of repeating a short cycle.
-  for (let offset = days - 1; offset >= 0; offset -= 1) {
-    const quiet = (offset * 7) % 5 === 0 && link.totalClicks > 0;
+  // Three things broke this, each in its own way:
+  //
+  //  - dividing `totalClicks` by the bucket count made every range sum to the
+  //    same number, so the selector changed the column count and nothing else:
+  //    1,284 clicks all time, ~1,000 of them "in the last 24 hours".
+  //  - a rate over the link's whole life, applied across a range wider than
+  //    that life, overshot it: 656 clicks "in 30 days" for a 12-day-old link
+  //    with 317 to its name.
+  //  - a rate over every bucket rather than the ones that carry data — the
+  //    quiet rule drops about one in five — could never sum back to the link's
+  //    own total, which the card beside the chart shows.
+  //
+  // So: the window is never longer than the link's life, the target is the
+  // share of its clicks that window holds, and it is divided by the buckets
+  // that actually emit — found first, because the quiet rule and the link's
+  // birthday both remove some.
+  const createdAt = new Date(link.createdAt).getTime();
+  const ageDays = ageInDays(link, now);
+
+  const carrying: number[] = [];
+  for (let offset = buckets - 1; offset >= 0; offset -= 1) {
+    // `offset !== 0` because `(0 * 7) % 5` is zero: the newest bucket was
+    // quiet for every link, so the chart's last column was always empty and
+    // the last click was always a whole bucket stale.
+    const quiet =
+      offset !== 0 && (offset * 7) % 5 === 0 && link.totalClicks > 0;
     if (quiet) continue;
 
-    const day = new Date(Date.now() - offset * 24 * 60 * 60 * 1000);
-    const clicks = Math.round(
-      (link.totalClicks / Math.max(days, 1)) * (0.6 + ((offset * 13) % 9) / 10),
-    );
-    if (clicks > 0)
-      series.push({ day: day.toISOString().slice(0, 10), clicks });
+    // Nothing before the link existed. A range stays as wide as it says — ask
+    // for 30 days and the axis has 30 columns — but a `GROUP BY` over clicks
+    // has no rows before the first one, so those buckets are simply empty and
+    // the client fills them with zeros.
+    const start = Math.floor((now - offset * step) / step) * step;
+    if (start + step <= createdAt) continue;
+
+    carrying.push(offset);
   }
 
+  const daysInWindow = Math.min(
+    granularity === "hour" ? buckets / 24 : buckets,
+    ageDays,
+  );
+  const target = link.totalClicks * (daysInWindow / ageDays);
+
+  // The variation is normalised against its own sum rather than divided by the
+  // bucket count, so the series lands on the target exactly instead of
+  // whatever the variations happened to average over this many buckets — a
+  // 42-click link reported 43.
+  const spread = carrying.map((offset) => 0.6 + ((offset * 13) % 9) / 10);
+  const weight = spread.reduce((sum, share) => sum + share, 0) || 1;
+
+  const series: SeriesPoint[] = [];
+
+  // Deliberately sparse: the buckets dropped above are absent, not zero. §6
+  // fills gaps client-side, and a dense series here would hide whether that
+  // works.
+  //
+  // The variation is deliberately not random: it is a pure function of the
+  // bucket's offset, so the same link draws the same chart on every reload — a
+  // mock that varies makes every screenshot and every Playwright assertion
+  // differ between runs for no reason. The constant is coprime with its
+  // modulus, which is all it is chosen for: it spreads the volumes around
+  // instead of repeating a short cycle.
+  //
+  // The remainder is carried rather than each bucket rounded on its own, which
+  // biases upward on small numbers: a 42-click link reported 43 all time.
+  let exact = 0;
+  let allocated = 0;
+
+  carrying.forEach((offset, index) => {
+    exact += (target * spread[index]) / weight;
+    const clicks = Math.max(Math.round(exact) - allocated, 0);
+    allocated += clicks;
+
+    if (clicks > 0) {
+      const start = Math.floor((now - offset * step) / step) * step;
+      series.push({ at: new Date(start).toISOString(), clicks });
+    }
+  });
+
   const totalClicks = series.reduce((sum, point) => sum + point.clicks, 0);
+  const newest = series.at(-1);
 
   return {
     range,
+    granularity,
+    buckets,
     totalClicks,
+    // Across the range, not per day: the constant pepper is what makes that
+    // countable at all.
     uniqueVisitors: Math.round(totalClicks * 0.62),
+    // A moment inside the newest bucket, not the bucket's own start. `at` is a
+    // boundary by contract, and the real figure is `max(ts)` — rendered to the
+    // minute, a boundary would read as exactly midnight every time.
+    lastClickAt:
+      newest === undefined
+        ? null
+        : new Date(
+            Math.min(new Date(newest.at).getTime() + step * 0.4, now),
+          ).toISOString(),
     series,
     referrers: breakdown(
       [
-        ["github.com", 34],
-        ["news.ycombinator.com", 22],
-        ["direct", 18],
-        ["t.co", 9],
-        ["lobste.rs", 5],
+        ["news.ycombinator.com", 47],
+        ["github.com", 18],
+        // §6 coalesces a null referrer; the design labels it this way.
+        ["Direct or unknown", 17],
+        ["t.co", 7],
+        ["lobste.rs", 4],
+        ["reddit.com", 3],
       ],
       totalClicks,
+      ["Other sources", 5],
     ),
     countries: breakdown(
       [
-        ["United States", 38],
-        ["Germany", 17],
-        ["United Kingdom", 12],
-        ["France", 7],
-        ["Canada", 6],
+        ["United States", 36],
+        ["Germany", 11],
+        ["United Kingdom", 8],
+        ["India", 8],
+        ["Canada", 5],
+        ["France", 4],
       ],
       totalClicks,
+      ["Other countries", 27],
     ),
     devices: breakdown(
       [
-        ["Desktop", 61],
-        ["Mobile", 34],
-        ["Tablet", 5],
-      ],
-      totalClicks,
-    ),
-    operatingSystems: breakdown(
-      [
-        ["macOS", 41],
-        ["Windows", 28],
-        ["iOS", 18],
-        ["Android", 13],
-      ],
-      totalClicks,
-    ),
-    browsers: breakdown(
-      [
-        ["Chrome", 52],
-        ["Safari", 29],
-        ["Firefox", 12],
-        ["Edge", 7],
+        ["Desktop", 68],
+        ["Mobile", 30],
+        ["Tablet", 2],
       ],
       totalClicks,
     ),

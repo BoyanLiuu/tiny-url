@@ -73,27 +73,59 @@ export type LinkPage = {
   counts: Record<LinkStatusFilter, number>;
 };
 
-/** One breakdown table: referrers, countries, devices, operating systems, browsers. */
+/** One breakdown table: referrers, countries or devices, as §7 lists. */
 export type Breakdown = {
   name: string;
   clicks: number;
 };
 
+/**
+ * How the series is bucketed, which follows the range: the design's 24-hour
+ * screen is "by hour", every longer one is by day. The chart needs to know
+ * which, because an hour label and a date label are not interchangeable.
+ */
+export type SeriesGranularity = "hour" | "day";
+
+export type SeriesPoint = {
+  /** ISO instant at the start of the bucket. */
+  at: string;
+  clicks: number;
+};
+
 export type Stats = {
   range: LinkRange;
-  totalClicks: number;
-  uniqueVisitors: number;
+  granularity: SeriesGranularity;
   /**
-   * Sparse on purpose: §6 fills gaps client-side against a generated date
-   * range, so a day with no clicks is absent rather than zero. A dense series
-   * here would leave that gap-filling untested until the real API arrived.
+   * How many buckets the range covers, which only the server can say: "all
+   * time" is as long as the link has existed. The chart fills its gaps against
+   * this, so a client that guessed it would pad or truncate whenever the two
+   * disagreed.
    */
-  series: { day: string; clicks: number }[];
+  buckets: number;
+  totalClicks: number;
+  /**
+   * Distinct visitors across the whole range, not per day. The pepper is
+   * constant precisely so this is a true unique over any range — see the
+   * decision log. The design's caption says "counted once per visitor per
+   * day", which describes the rotating-salt design that was rejected.
+   */
+  uniqueVisitors: number;
+  /** Null when the range holds no clicks. */
+  lastClickAt: string | null;
+  /**
+   * Sparse on purpose: §6 fills gaps client-side against a generated range, so
+   * a bucket with no clicks is absent rather than zero. A dense series here
+   * would leave that gap-filling untested until the real API arrived.
+   */
+  series: SeriesPoint[];
+  /**
+   * Three breakdowns, as §7 lists and the design draws. `clicks.os` and
+   * `clicks.browser` are stored but not shown; the plan's capability list
+   * promises tables for them and is the outlier.
+   */
   referrers: Breakdown[];
   countries: Breakdown[];
   devices: Breakdown[];
-  operatingSystems: Breakdown[];
-  browsers: Breakdown[];
 };
 
 /**

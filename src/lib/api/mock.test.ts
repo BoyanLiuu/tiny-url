@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
+  ageInDays,
+  bucketsFor,
   clearMockLinks,
   configureMock,
   MOCK_HOST,
@@ -345,7 +347,7 @@ describe("update and delete", () => {
 describe("stats", () => {
   it("leaves quiet days out of the series, because gaps are filled client-side", async () => {
     const stats = await getStats("lnk_1", "30d");
-    const days = stats.series.map((point) => point.day);
+    const days = stats.series.map((point) => point.at);
 
     expect(days.length).toBeGreaterThan(0);
     expect(days.length).toBeLessThan(30);
@@ -354,7 +356,7 @@ describe("stats", () => {
 
   it("returns the series in ascending date order", async () => {
     const stats = await getStats("lnk_1", "30d");
-    const days = stats.series.map((point) => point.day);
+    const days = stats.series.map((point) => point.at);
 
     expect(days).toEqual([...days].sort());
   });
@@ -368,6 +370,192 @@ describe("stats", () => {
     const stats = await getStats("lnk_5", "30d");
     expect(stats.series).toEqual([]);
     expect(stats.totalClicks).toBe(0);
+  });
+
+  it("buckets by hour for 24 hours and by day for longer ranges", async () => {
+    expect((await getStats("lnk_1", "24h")).granularity).toBe("hour");
+    expect((await getStats("lnk_1", "7d")).granularity).toBe("day");
+    expect((await getStats("lnk_1", "30d")).granularity).toBe("day");
+    expect((await getStats("lnk_1", "all")).granularity).toBe("day");
+  });
+
+  it("spans a day for the 24-hour range, not a month", async () => {
+    const stats = await getStats("lnk_1", "24h");
+    const first = new Date(stats.series[0].at).getTime();
+    const last = new Date(stats.series[stats.series.length - 1].at).getTime();
+    expect(last - first).toBeLessThanOrEqual(24 * 60 * 60 * 1000);
+  });
+
+  it("puts the last click inside the newest bucket, not on its boundary", async () => {
+    const stats = await getStats("lnk_1", "30d");
+    const newest = new Date(stats.series[stats.series.length - 1].at).getTime();
+    const last = new Date(stats.lastClickAt!).getTime();
+
+    // `at` is a bucket start by contract. Reporting it as the last click
+    // renders as exactly midnight, every time, for a figure shown to the
+    // minute — so it is a moment within the bucket instead.
+    expect(last).toBeGreaterThan(newest);
+    expect(last).toBeLessThanOrEqual(Date.now());
+  });
+
+  it("reports no last click when the range holds none", async () => {
+    const quiet = await getStats("lnk_5", "30d");
+    expect(quiet.lastClickAt).toBeNull();
+  });
+
+  it("starts every bucket on its own boundary", async () => {
+    const hourly = await getStats("lnk_1", "24h");
+    for (const point of hourly.series) {
+      expect(new Date(point.at).getTime() % (60 * 60 * 1000)).toBe(0);
+    }
+
+    const daily = await getStats("lnk_1", "7d");
+    for (const point of daily.series) {
+      expect(new Date(point.at).getTime() % (24 * 60 * 60 * 1000)).toBe(0);
+    }
+  });
+
+  it("labels a null referrer as the design does, not as 'direct'", async () => {
+    const stats = await getStats("lnk_1", "30d");
+    expect(stats.referrers.map((row) => row.name)).toContain(
+      "Direct or unknown",
+    );
+  });
+
+  it("adds up to the all-time count the card beside it shows", async () => {
+    // Both numbers are on screen together, so they cannot disagree. The quiet
+    // rule drops about one bucket in five, so a flat rate over every bucket
+    // left "All time" a fifth short of the card: 1,060 against 1,284.
+    for (const id of ["lnk_1", "lnk_2", "lnk_3", "lnk_4"]) {
+      const link = await getLink(id);
+      const stats = await getStats(id, "all");
+      expect(stats.totalClicks).toBe(link.totalClicks);
+    }
+  });
+
+  it("gives a young link its whole life for a range longer than that life", async () => {
+    // `lnk_2` is 12 days old, so its 30-day window is its life — and a rate
+    // stretched across 30 days of a 12-day life reported 656 of its 317.
+    const link = await getLink("lnk_2");
+    const month = await getStats("lnk_2", "30d");
+
+    expect(month.totalClicks).toBe(link.totalClicks);
+  });
+
+  it("never reports more clicks in a range than the link has had", async () => {
+    // `perDay` across every bucket of a range wider than the link's life gave
+    // `lnk_2` 656 clicks "in 30 days" against 317 all time, on bars standing
+    // before it was made.
+    const link = await getLink("lnk_2");
+    for (const range of ["24h", "7d", "30d", "all"] as const) {
+      const stats = await getStats("lnk_2", range);
+      expect(stats.totalClicks).toBeLessThanOrEqual(link.totalClicks);
+    }
+  });
+
+  it("draws nothing before the link existed", async () => {
+    const link = await getLink("lnk_3");
+    const stats = await getStats("lnk_3", "30d");
+    const created = new Date(link.createdAt).getTime();
+
+    for (const point of stats.series) {
+      // The bucket may straddle the creation moment; it may not end before it.
+      expect(
+        new Date(point.at).getTime() + 24 * 60 * 60 * 1000,
+      ).toBeGreaterThan(created);
+    }
+  });
+
+  it("reports a day's worth of clicks in a day, not the whole life", async () => {
+    // Dividing the all-time total by the bucket count made every range sum to
+    // the same number, so the selector changed the column count and nothing
+    // else: 24 hours reported nearly every click the link had ever had.
+    const link = await getLink("lnk_1");
+    const [day, week, month] = [
+      await getStats("lnk_1", "24h"),
+      await getStats("lnk_1", "7d"),
+      await getStats("lnk_1", "30d"),
+    ];
+
+    expect(day.totalClicks).toBeLessThan(week.totalClicks);
+    expect(week.totalClicks).toBeLessThan(month.totalClicks);
+    expect(month.totalClicks).toBeLessThanOrEqual(link.totalClicks);
+    // A day of a 34-day-old link's 1,284 clicks is tens, not hundreds.
+    expect(day.totalClicks).toBeLessThan(link.totalClicks / 10);
+  });
+
+  it("gives the newest bucket clicks, so the chart does not end on a gap", async () => {
+    // `(0 * 7) % 5` is zero, so the rule that drops quiet buckets dropped the
+    // newest one for every link.
+    const stats = await getStats("lnk_1", "7d");
+    const newest = Math.floor(Date.now() / (24 * 60 * 60 * 1000));
+
+    expect(
+      new Date(stats.series[stats.series.length - 1].at).getTime() /
+        (24 * 60 * 60 * 1000),
+    ).toBe(newest);
+  });
+
+  it("counts all time as the link's own age, not a fixed window", async () => {
+    // `lnk_3` was made 8 days ago. A fixed 45-day window drew clicks on days
+    // before it existed, under a caption saying every day since it was made.
+    const stats = await getStats("lnk_3", "all");
+    expect(stats.buckets).toBeLessThanOrEqual(9);
+    expect(stats.buckets).toBeGreaterThan(1);
+  });
+
+  it("counts all time as the whole age of an older link", async () => {
+    // `lnk_4` was made exactly 40 days ago, and the age is rounded up — so
+    // the answer is 40 or 41 depending on how many milliseconds have passed
+    // since the seed. Asserting 40 exactly failed on three runs in eight.
+    const stats = await getStats("lnk_4", "all");
+    expect(stats.buckets).toBeGreaterThanOrEqual(40);
+    expect(stats.buckets).toBeLessThanOrEqual(41);
+  });
+
+  it("takes a link's age from the link, not from the display cap", async () => {
+    // The window a chart shows is capped; the rate behind it is not. Capping
+    // both gave a link six times older than the cap a per-day figure six
+    // times too high.
+    const ancient = {
+      ...(await getLink("lnk_1")),
+      createdAt: new Date(Date.now() - 300 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+
+    expect(ageInDays(ancient, Date.now())).toBe(300);
+    expect(bucketsFor("all", ancient, Date.now())).toBe(45);
+  });
+
+  it("varies the buckets, so the chart says when and not only how many", async () => {
+    const stats = await getStats("lnk_1", "30d");
+    const counts = new Set(stats.series.map((point) => point.clicks));
+
+    // A row of identical bars carries no information about when the clicks
+    // happened, which is the whole subject of the screen.
+    expect(counts.size).toBeGreaterThan(3);
+  });
+
+  it("caps all time, so an ancient link is not a chart of a thousand bars", async () => {
+    const ancient = {
+      ...(await getLink("lnk_1")),
+      createdAt: new Date(Date.now() - 900 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+
+    expect(bucketsFor("all", ancient, Date.now())).toBe(45);
+    // The fixed ranges are fixed, however old the link is.
+    expect(bucketsFor("30d", ancient, Date.now())).toBe(30);
+  });
+
+  it("keeps the aggregate row last, however big it is", async () => {
+    // "Other countries" outweighs every country but one; sorted with them it
+    // read as the second largest country.
+    const stats = await getStats("lnk_1", "30d");
+    const names = stats.countries.map((row) => row.name);
+
+    expect(names[names.length - 1]).toBe("Other countries");
+    expect(stats.referrers[stats.referrers.length - 1].name).toBe(
+      "Other sources",
+    );
   });
 
   it("narrows the series as the range narrows", async () => {
