@@ -4,6 +4,7 @@ import "dotenv/config";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { enrichClick } from "@/lib/clicks/enrich";
 import { db } from "@/lib/db/client";
 import { findRedirectTarget, recordClick } from "@/lib/links/lookup";
 import { decideRedirect } from "@/lib/redirect";
@@ -137,10 +138,13 @@ describe.runIf(ENABLED)("the redirect's read and write", () => {
     );
   });
 
-  it("writes a bare row: a link, a timestamp, and nothing else yet", async () => {
-    // Step 8 fills the rest. Asserted rather than assumed, because a row with
-    // holes in it cannot be back-filled — if something started writing a
-    // half-enriched value here, step 8 would inherit it silently.
+  it("writes a bare row when the caller has no request to read", async () => {
+    /*
+     * Step 8 made `enrichment` an optional argument rather than a required
+     * one, and this is the case that justifies it: a caller with no request —
+     * a seed script, step 13's — writes link and timestamp, and every
+     * enrichment column stays null rather than carrying a fabricated value.
+     */
     await recordClick(db, liveId);
     const click = await db.click.findFirst({
       where: { linkId: liveId },
@@ -157,6 +161,74 @@ describe.runIf(ENABLED)("the redirect's read and write", () => {
       browser: null,
       ipHash: null,
     });
+  });
+
+  it("writes every enrichment column Postgres will accept", async () => {
+    /*
+     * Step 8's objective, against the real table. `enrich.test.ts` proves the
+     * parse; this proves the six values SURVIVE THE INSERT — which is a
+     * separate question, and the one that bites. `country` is `VarChar(2)`, so
+     * a parse that let three characters through would throw here, inside the
+     * redirect's silent `catch`, and the click would simply not exist.
+     */
+    const enrichment = enrichClick(
+      new Headers({
+        "x-vercel-ip-country": "gb",
+        referer: "https://www.google.com/search?q=x",
+        "user-agent":
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1",
+        "x-forwarded-for": "203.0.113.7, 198.51.100.1",
+      }),
+      "a".repeat(32),
+    );
+
+    /*
+     * ITS OWN LINK, so the row is found by its link rather than by being the
+     * newest. `ts` is `Timestamptz(3)` — millisecond precision — and the test
+     * above writes an all-null row to the same link, so two inserts landing in
+     * one millisecond made `orderBy: { ts: "desc" }` a coin toss between them.
+     * A review caught that before it flaked.
+     */
+    const own = await db.link.create({
+      data: { slug: `${run}-enrch`, destinationUrl: "https://example.com/e" },
+    });
+    await recordClick(db, own.id, enrichment);
+
+    const click = await db.click.findFirst({ where: { linkId: own.id } });
+
+    expect(click).toMatchObject({
+      country: "GB",
+      referrerHost: "google.com",
+      deviceType: "mobile",
+      os: "iOS",
+      browser: "Safari",
+    });
+    // The hash is opaque by design, so the assertion is its shape and the fact
+    // that it is there at all.
+    expect(click?.ipHash).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it("stores no raw address anywhere on the row", async () => {
+    /*
+     * §3: raw IPs are never stored. Checked against the whole row rather than
+     * the one column, because the way this gets broken is a new column added
+     * for debugging — not `ip_hash` changing.
+     */
+    const ip = "198.51.100.42";
+    // Its own link, for the same reason as the test above.
+    const own = await db.link.create({
+      data: { slug: `${run}-noip`, destinationUrl: "https://example.com/n" },
+    });
+    await recordClick(
+      db,
+      own.id,
+      enrichClick(new Headers({ "x-forwarded-for": ip }), "a".repeat(32)),
+    );
+
+    const click = await db.click.findFirst({ where: { linkId: own.id } });
+
+    expect(JSON.stringify(click)).not.toContain(ip);
+    expect(click?.ipHash).not.toBe(null);
   });
 
   it("takes a link's clicks with it when the link is deleted", async () => {

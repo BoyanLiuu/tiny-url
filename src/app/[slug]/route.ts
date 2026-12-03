@@ -1,5 +1,7 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 
+import { ipHashPepper } from "@/lib/clicks/config";
+import { enrichClick } from "@/lib/clicks/enrich";
 import { db } from "@/lib/db/client";
 import { findRedirectTarget, recordClick } from "@/lib/links/lookup";
 import { couldBeSlug, decideRedirect, readSlug } from "@/lib/redirect";
@@ -117,9 +119,21 @@ export const GET = async (
      * lookup. That is the whole enforcement of "looking is not a visit" —
      * structural, not a flag, which is why there is no predicate to consult.
      */
+    /*
+     * READ BEFORE `after`, DELIBERATELY. Step 8's enrichment comes off this
+     * request's headers, and `after` runs once the response is sent — so the
+     * headers are read here, while the request is unambiguously live, and six
+     * plain values go into the closure.
+     *
+     * It costs a UA regex on the hot path, which is the trade: parsing inside
+     * `after` would be free here and would depend on a request object
+     * outliving its response.
+     */
+    const enrichment = enrichClick(request.headers, ipHashPepper());
+
     after(async () => {
       try {
-        await recordClick(db, decision.target.id);
+        await recordClick(db, decision.target.id, enrichment);
       } catch {
         // Intentionally silent. See above.
       }

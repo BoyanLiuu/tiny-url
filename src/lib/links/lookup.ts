@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import type { ClickEnrichment } from "@/lib/clicks/enrich";
 import type { RedirectTarget } from "@/lib/redirect";
 
 /**
@@ -49,20 +50,29 @@ export const findRedirectTarget = async (
 };
 
 /**
- * One bare click row. ARCHITECTURE §5, §3.
+ * One enriched click row. ARCHITECTURE §5, §3, step 8.
  *
- * BARE ON PURPOSE AT THIS STEP: link and timestamp only. Step 8 adds country,
- * referrer host, device, OS, browser and the `ip_hash`, all from request
- * headers. §5 is explicit that the row lands here because "the redirect cannot
- * ship without somewhere to write", and step 8's own note is the reason not to
- * wait: a click recorded without enrichment is a row with holes in it forever,
- * and enrichment is the one thing in this design that cannot be back-filled.
+ * THE ENRICHMENT IS COMPUTED BY THE CALLER, not here, and the reason is the
+ * `after()` boundary. This runs once the response is sent, by which point
+ * holding a reference to the live request is not something to rely on — so the
+ * route reads the headers while it still has them and hands down six plain
+ * values. It also means every field is a pure function of a header map, which
+ * is what makes `enrich.test.ts` a table of strings rather than a set of
+ * fabricated requests.
+ *
+ * `enrichment` IS OPTIONAL, and that is not politeness. Omitting it writes the
+ * bare row step 5 wrote — link and timestamp — which is what a caller with no
+ * request to read should produce. A seed script is the real case.
  *
  * NO COUNTER IS KEPT. §5: every total is derived from `clicks`, or from
  * `link_daily` once the rollup has closed a day. A denormalised count on
  * `links` would be a second source of truth for the number this product
  * exists to report.
  */
-export const recordClick = async (db: PrismaClient, linkId: string) => {
-  await db.click.create({ data: { linkId } });
+export const recordClick = async (
+  db: PrismaClient,
+  linkId: string,
+  enrichment?: ClickEnrichment,
+) => {
+  await db.click.create({ data: { linkId, ...enrichment } });
 };
