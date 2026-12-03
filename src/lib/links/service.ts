@@ -178,7 +178,7 @@ export const createLink = async (
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const slug =
-      custom ?? codeForCounter(await deps.counter.next(), deps.scrambleKey);
+      custom ?? codeForCounter(await nextCode(deps), deps.scrambleKey);
 
     try {
       const row = await deps.db.link.create({
@@ -212,4 +212,28 @@ export const createLink = async (
     "unavailable",
     "Couldn’t allocate a short code just now. Try again in a moment.",
   );
+};
+
+/**
+ * The next counter value, or §7's 503.
+ *
+ * §4 and §10 both say that if Redis is unavailable, LINK CREATION STOPS — this
+ * is where that becomes a status rather than whatever the HTTP client threw.
+ * Without it a store that is down surfaces as `TypeError: fetch failed` from
+ * inside the service, and every caller has to know what a counter is made of
+ * to recognise it.
+ *
+ * The original error is kept as `cause`, so the reason is still in the logs
+ * while the recipient gets a sentence they can act on.
+ */
+const nextCode = async (deps: CreateLinkDeps): Promise<bigint> => {
+  try {
+    return await deps.counter.next();
+  } catch (error) {
+    throw new ApiError(
+      "unavailable",
+      "Couldn’t allocate a short code just now. Try again in a moment.",
+      { cause: error },
+    );
+  }
 };

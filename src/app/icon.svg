@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="tiny-url">
+  <!--
+    The wordmark's glyph as a favicon, picked up by Next's `app/icon.*` file
+    convention: nothing imports this, the filename is the API.
+
+    Solid where `wordmark.tsx` is an outline, because its 1.8 stroke on a 24
+    viewBox renders as a 1.2px hairline in a 16px tab and the mark reads as a
+    smudge. Inverted for a dark tab bar, which the browser chrome follows even
+    though the site is light only. Colours are the ink and paper tokens in hex,
+    since a favicon goes through the image pipeline and not the CSS engine.
+
+    Keep this comment short and free of double hyphens: an XML comment may not
+    contain one, and the first version of this file named the CSS custom
+    properties with their dashes, which made it malformed. Browsers then refuse
+    it silently, with no build error and no console warning, and the tab falls
+    back to nothing, which is the exact state this file exists to fix. If you
+    edit this comment, open the file in a browser afterwards.
+  -->
+  <style>
+    .ground { fill: #1d1614 }
+    .bar { fill: #f8f4f1 }
+    @media (prefers-color-scheme: dark) {
+      .ground { fill: #f8f4f1 }
+      .bar { fill: #1d1614 }
+    }
+  </style>
+  <rect class="ground" width="32" height="32" rx="8" />
+  <rect class="bar" x="9" y="14.75" width="14" height="2.5" rx="1.25" />
+</svg>

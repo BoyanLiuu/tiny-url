@@ -167,8 +167,14 @@ export class ApiError extends Error {
   readonly code: ApiErrorCode;
   readonly status: number;
 
-  constructor(code: ApiErrorCode, message: string) {
-    super(message);
+  /**
+   * `options` carries `cause`, so an error raised in place of a lower-level
+   * one does not throw the reason away: a 503 from a counter that could not be
+   * reached keeps the fetch failure underneath it for the logs, while the
+   * caller sees a code and a sentence it can show someone.
+   */
+  constructor(code: ApiErrorCode, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "ApiError";
     this.code = code;
     this.status = STATUS_BY_CODE[code];
