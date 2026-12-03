@@ -22,8 +22,8 @@
 // frozen (`decisions.md`, 2026-12-02: an applied migration is never edited),
 // which is why the correction lives here instead.
 //
-// `clicks` and `link_daily` are not here yet. They arrive with the click
-// pipeline and the rollup at steps 8 and 15; §3 describes all three.
+// `link_daily` is not here yet — it arrives with the nightly rollup at step 15.
+// §3 describes all three tables.
 
 generator client {
   provider = "prisma-client"
@@ -84,6 +84,9 @@ model Link {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  /// §3 derives `totalClicks` from here; no column stores it.
+  clicks Click[]
+
   /// The dashboard's only query: `WHERE clerk_user_id = $1 ORDER BY
   /// created_at DESC`. Composite on purpose — the first column filters and the
   /// second supplies the ordering, so rows arrive pre-sorted and the plan
@@ -92,5 +95,45 @@ model Link {
   /// and this is not even one.
   @@index([clerkUserId, createdAt(sort: Desc)])
   @@map("links")
+  @@schema("tiny_url")
+}
+
+/// One click on one link. ARCHITECTURE §3, §5.
+///
+/// EVERY ENRICHMENT COLUMN IS NULLABLE AND NULL UNTIL STEP 8. Step 5 writes a
+/// row carrying only its link and its timestamp, because the redirect cannot
+/// ship without somewhere to write and the acceptance check is a count going
+/// up. The columns are declared now rather than added later: §3 already
+/// specifies them, and one migration beats a table the next step alters.
+///
+/// They stay nullable afterwards too. Enrichment reads request headers, and a
+/// header that is absent is an ordinary case — a direct visit has no
+/// `referer`, and a client with no `x-vercel-ip-country` is not an error.
+model Click {
+  id String @id @default(uuid(7))
+
+  /// §3 has both child tables cascade, because delete removes the row
+  /// outright: a deleted link takes its clicks with it, and that is what makes
+  /// its alias claimable again without orphans left behind.
+  linkId String @map("link_id")
+  link   Link   @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  ts DateTime @default(now()) @db.Timestamptz(3)
+
+  country      String? @db.VarChar(2)
+  referrerHost String? @map("referrer_host")
+  deviceType   String? @map("device_type")
+  os           String?
+  browser      String?
+
+  /// `sha256(ip + IP_HASH_PEPPER)`, truncated. §3: raw IPs are never stored,
+  /// and the pepper is constant so `count(DISTINCT ip_hash)` is a true unique
+  /// over any range. Null until step 8.
+  ipHash String? @map("ip_hash")
+
+  /// §3: powers every per-link time query. `ts DESC` because every one of them
+  /// asks for the most recent first.
+  @@index([linkId, ts(sort: Desc)])
+  @@map("clicks")
   @@schema("tiny_url")
 }

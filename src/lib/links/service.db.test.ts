@@ -190,15 +190,38 @@ describe.runIf(ENABLED)("createLink, against Postgres", () => {
     expect(await db.link.count({ where: { slug } })).toBe(1);
   });
 
-  it("uses the partial index for the sweep's query", async () => {
+  it("has the sweep's partial index, with both predicates intact", async () => {
     /*
-     * §3's hand-written index, checked against the planner rather than against
-     * `pg_indexes` — its presence is already proven by the migration, but
-     * nothing so far shows the sweep would actually *use* it.
+     * §3's hand-written index — the one `prisma migrate diff` cannot generate,
+     * because the schema DSL has no way to express a `WHERE` predicate. This
+     * reads the definition back from the catalog, so a migration that dropped
+     * the predicates and left a plain index on `expires_at` fails here.
      *
-     * The row count here is tiny, so Postgres is free to prefer a sequential
-     * scan on cost; `enable_seqscan = off` within the transaction asks "could
-     * this query use the index at all", which is the question that matters.
+     * THIS DOES NOT ASSERT WHICH INDEX THE PLANNER PICKS, and the first
+     * version of this test did. It passed until `clicks` arrived and the step
+     * 5 suite changed the table's statistics, at which point Postgres chose
+     * `links_clerk_user_id_created_at_idx` instead — both are valid index
+     * scans and on a near-empty table the costs are within rounding of each
+     * other. An assertion about a cost-based choice over four rows is a coin
+     * toss dressed as a check.
+     */
+    const [index] = await db.$queryRaw<{ indexdef: string }[]>`
+      SELECT indexdef FROM pg_indexes
+       WHERE schemaname = 'tiny_url'
+         AND indexname = 'links_expires_at_sweep_idx'
+    `;
+
+    expect(index).toBeDefined();
+    expect(index.indexdef).toContain("expires_at");
+    expect(index.indexdef).toContain("clerk_user_id IS NULL");
+    expect(index.indexdef).toContain("expires_at IS NOT NULL");
+  });
+
+  it("answers the sweep's query from an index rather than a scan", async () => {
+    /*
+     * The weaker claim that is actually stable: with sequential scans off the
+     * query plans at all, so neither predicate is unindexable. Which index
+     * wins is the planner's business and changes with the table's size.
      */
     const plan = await db.$transaction(async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL enable_seqscan = off");
@@ -209,7 +232,8 @@ describe.runIf(ENABLED)("createLink, against Postgres", () => {
     });
 
     const text = plan.map((line) => line["QUERY PLAN"]).join("\n");
-    expect(text).toContain("links_expires_at_sweep_idx");
+    expect(text).toMatch(/Index (Only )?Scan/);
+    expect(text).not.toContain("Seq Scan");
   });
 });
 

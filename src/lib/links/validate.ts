@@ -31,6 +31,21 @@ export const RESERVED_SLUGS = new Set([
   "favicon.ico",
   "robots.txt",
   "sitemap.xml",
+  /*
+   * EVERY ROOT-LEVEL ROUTE THIS APP SERVES BELONGS HERE, and the reason is
+   * worse than a conflict: Next matches a static segment before `[slug]`, so
+   * an alias with one of these names is accepted at creation and then
+   * permanently shadowed — the owner holds a link that can never resolve, and
+   * nothing anywhere reports it.
+   *
+   * `ended` and `design` were already missing when step 5 added `missing` and
+   * `preview`; `reserved-routes.test.ts` now derives the list from the route
+   * tree so the next page added cannot forget.
+   */
+  "ended",
+  "missing",
+  "preview",
+  "design",
 ]);
 
 const PRIVATE_HOST_PATTERNS = [
