@@ -1,10 +1,10 @@
 "use client";
 
+import { useClerk } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Wordmark } from "@/components/wordmark";
-import { MOCK_OWNER_DISPLAY_NAME, MOCK_OWNER_NAME } from "@/lib/api/mock";
 
 const TABS = [
   { href: "/dashboard", label: "Your links" },
@@ -38,10 +38,14 @@ const initials = (name: string) => {
 };
 
 /**
- * The signed-in header's markup, with the current tab passed in rather than
- * read. The design swaps the marketing header for this: tabs, the account,
- * and Sign out. There is no session until step 7, so the account shown is the
- * mock owner and Sign out goes nowhere; Clerk's own components replace both.
+ * The signed-in header's markup, with the current tab and the account both
+ * passed in rather than read. The design swaps the marketing header for this:
+ * tabs, the account, and Sign out.
+ *
+ * The account arrives as a prop because the dashboard layout reads it
+ * server-side with `currentUser()` — the design's own avatar and name, not
+ * Clerk's `<UserButton />`, which §7 reserves for the sign-in screen. Sign out
+ * is the one part that must be client-side, and it calls `useClerk()`.
  *
  * It is split from the read because `usePathname` is runtime data under
  * `cacheComponents`: on a static route Next knows the path at build time, but
@@ -50,7 +54,16 @@ const initials = (name: string) => {
  * `pathname={null}` is that boundary's fallback, so the header is present from
  * the first paint with no tab marked yet, rather than a gap where it belongs.
  */
-export const AppHeaderChrome = ({ pathname }: { pathname: string | null }) => {
+export type Account = { name: string };
+
+export const AppHeaderChrome = ({
+  pathname,
+  account,
+}: {
+  pathname: string | null;
+  /** Null while the boundary's fallback renders, or when nobody is signed in. */
+  account: Account | null;
+}) => {
   return (
     <header className="border-b border-rule bg-paper">
       {/*
@@ -93,22 +106,22 @@ export const AppHeaderChrome = ({ pathname }: { pathname: string | null }) => {
         </nav>
 
         <div className="ml-auto flex items-center gap-sm">
-          {/* 32px on paper-3, per `app.css`'s `.avatar`. */}
-          <span
-            className="grid size-8 place-items-center rounded-pill bg-paper-3 text-xs font-[600] text-ink"
-            aria-hidden="true"
-          >
-            {initials(MOCK_OWNER_DISPLAY_NAME)}
-          </span>
-          {/* The login goes below 40rem, as `app.css` drops it: the avatar
-              already says whose account this is, and the row has tabs to fit. */}
-          <span className="text-sm max-sm:hidden">{MOCK_OWNER_NAME}</span>
-          {/*
-           * Not a link and not disabled-but-underlined: there is no session to
-           * end until Clerk arrives, and a control that looks live and does
-           * nothing is worse than one that looks inert.
-           */}
-          <span className="text-sm whitespace-nowrap text-muted">Sign out</span>
+          {account !== null && (
+            <>
+              {/* 32px on paper-3, per `app.css`'s `.avatar`. */}
+              <span
+                className="grid size-8 place-items-center rounded-pill bg-paper-3 text-xs font-[600] text-ink"
+                aria-hidden="true"
+              >
+                {initials(account.name)}
+              </span>
+              {/* The name goes below 40rem, as `app.css` drops it: the avatar
+                  already says whose account this is, and the row has tabs to
+                  fit. */}
+              <span className="text-sm max-sm:hidden">{account.name}</span>
+            </>
+          )}
+          <SignOut />
         </div>
       </div>
     </header>
@@ -116,4 +129,32 @@ export const AppHeaderChrome = ({ pathname }: { pathname: string | null }) => {
 };
 
 /** Reads the path and hands it to the chrome. Must render inside Suspense. */
-export const AppHeader = () => <AppHeaderChrome pathname={usePathname()} />;
+export const AppHeader = ({ account }: { account: Account | null }) => (
+  <AppHeaderChrome pathname={usePathname()} account={account} />
+);
+
+/**
+ * Sign out, as the design draws it rather than as Clerk's `<UserButton />`.
+ *
+ * `useClerk().signOut` and not `<SignOutButton>`, for one reason: the button
+ * renders its own markup and this header has its own. The hook needs
+ * `ClerkProvider`, which the dashboard layout supplies — and which the
+ * homepage deliberately does not, so nothing on a recipient-facing page can
+ * reach this.
+ *
+ * `redirectUrl` so signing out lands on the homepage rather than on a
+ * dashboard that will immediately bounce the now-anonymous visitor.
+ */
+const SignOut = () => {
+  const { signOut } = useClerk();
+
+  return (
+    <button
+      type="button"
+      onClick={() => void signOut({ redirectUrl: "/" })}
+      className="text-sm whitespace-nowrap text-muted transition-colors hover:text-ink"
+    >
+      Sign out
+    </button>
+  );
+};

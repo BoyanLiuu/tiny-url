@@ -63,6 +63,25 @@ const PressFilter = () => (
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${generalSans.variable} ${GeistMono.variable}`}>
+      {/*
+       * NO `ClerkProvider` HERE, which is where `clerk init` put it.
+       *
+       * The provider loads Clerk's browser scripts from the Clerk instance's
+       * own origin, so wherever it renders, that origin is fetched. At the root
+       * it rendered on every route — including `/:slug`, the redirect that
+       * serves recipients who will never have an account, and `/preview/:slug`,
+       * which exists for people who do not trust the link they were sent.
+       * Asking those visitors' browsers to contact an auth provider is the
+       * opposite of what both pages are for.
+       *
+       * It lives in `sign-in/layout.tsx` and `sign-up/layout.tsx` instead —
+       * the only two routes that render Clerk's own components. Nothing else
+       * misses it: `auth()` and `currentUser()` from `@clerk/nextjs/server`
+       * need no provider, so the dashboard reads its session server-side and
+       * the app header prints the account as the design draws it rather than
+       * as Clerk's `<UserButton />`. Same placement as cadence, for the same
+       * reason.
+       */}
       <body>
         <PressFilter />
         <Providers>{children}</Providers>

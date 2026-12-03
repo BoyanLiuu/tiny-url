@@ -38,21 +38,33 @@ export const MOCK_HOST = "tiny-url.vercel.app";
 /** The signed-in owner every seeded link belongs to. Step 7 replaces this with Clerk. */
 export const MOCK_OWNER_ID = "user_mock_owner";
 
-/** The login the header prints. The design file's own placeholder account. */
-export const MOCK_OWNER_NAME = "samrivera";
-
-/**
- * The same account's display name, which is the only thing the avatar's `SR`
- * can come from — the login is one word, so initials taken from it read `SA`.
- * Clerk's session carries both, and step 7 reads them from there.
+/*
+ * `MOCK_OWNER_NAME` and `MOCK_OWNER_DISPLAY_NAME` are gone. The header read
+ * them until step 7; it now takes the account as a prop from the dashboard
+ * layout, which reads Clerk's session. `MOCK_OWNER_ID` above stays because
+ * the seeded links still belong to it — the LIST is real, so a seeded link
+ * only appears for a viewer whose Clerk id happens to be `user_mock_owner`,
+ * which is nobody. The fixtures remain for the mock's own tests.
  */
-export const MOCK_OWNER_DISPLAY_NAME = "Sam Rivera";
 
 const ANONYMOUS_EXPIRY_DAYS = 30;
 const RATE_LIMIT_PER_MINUTE = 5;
 
 /** What the screens can force, so each designed state is reachable on demand. */
-export type MockFailure = "none" | "list" | "stats" | "create" | "rate-limit";
+export type MockFailure =
+  | "none"
+  | "list"
+  | "stats"
+  | "create"
+  | "rate-limit"
+  /*
+   * `session` IS NOT A KIND OF `list`, which is the distinction step 7 added.
+   * An expired session answers 401, and the list's error state offers `Try
+   * again` — a button that resends the identical request and is refused
+   * identically. The screen needs a different answer, so the mock needs a way
+   * to produce the different failure.
+   */
+  | "session";
 
 type MockSettings = {
   latencyMs: number;
@@ -351,6 +363,9 @@ export const mockListLinks = async ({
 }: LinkQuery = {}): Promise<LinkPage> => {
   await pause();
   if (settings.failure === "list") throw unavailable();
+  if (settings.failure === "session") {
+    throw new ApiError("unauthenticated", "Sign in to see your links.");
+  }
 
   // The chips count every link the search matches, not the page on screen, so
   // they are computed before the status filter and before pagination.
@@ -523,7 +538,19 @@ export const mockGetStats = async (
   await pause();
   if (settings.failure === "stats") throw unavailable();
 
-  const link = store.find((candidate) => candidate.id === id);
+  /*
+   * ANY ID ANSWERS, not just a seeded one. `getLink` became a real Postgres
+   * read at step 7 while this stayed mocked, so `/dashboard/:id` loaded its
+   * header from the database and then failed every stats range — the detail
+   * page was broken for every link anyone actually created.
+   *
+   * A link the store has never heard of borrows the fixture's shape, so the
+   * screen renders numbers that are plainly invented rather than an error
+   * state that is simply wrong. Steps 9 and 10 replace this with the real
+   * queries, and this fallback goes with them.
+   */
+  const seeded = store.find((candidate) => candidate.id === id);
+  const link = seeded ?? (store.length > 0 ? { ...store[0], id } : undefined);
   if (link === undefined) {
     throw new ApiError("not-found", "That link does not exist.");
   }

@@ -1,8 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 
-import { ApiError, isApiError } from "@/lib/api/types";
-import { toWireError } from "@/lib/api/wire";
+import { ApiError } from "@/lib/api/types";
+import { errorResponse } from "@/lib/api/error-response";
+import { isSameOrigin } from "@/lib/api/same-origin";
+import { requireViewer, viewerId } from "@/lib/auth/viewer";
+import { listLinks } from "@/lib/links/queries";
 import { db } from "@/lib/db/client";
 import { ownHost, scrambleKey } from "@/lib/links/config";
 import { upstashCounter } from "@/lib/links/counter";
@@ -91,12 +94,28 @@ export const POST = async (request: NextRequest) => {
     const limits = upstashLimits();
 
     /*
-     * Always anonymous until step 7. Clerk is not wired, so there is no
-     * session to read — and `false` here is the honest value rather than a
-     * placeholder: every link created today has no owner and takes §3's 30-day
-     * ceiling, which is exactly what the smaller allowance is for.
+     * §7: "A session is read if one exists, only to decide whether
+     * `clerk_user_id` is set and whether `expiresAt` defaults to 30 days."
+     *
+     * NULL IS AN ORDINARY ANSWER HERE, not a failure. Anonymous creation is
+     * the product and this route must stay open — so the session changes what
+     * the link becomes, never whether it is allowed. It also picks the
+     * allowance: §8 gives a session 10 creates a minute against 5.
      */
-    const authenticated = false;
+    /*
+     * THE SESSION ONLY COUNTS FROM OUR OWN PAGES. A cross-origin create still
+     * works — §7 requires it, anonymous creation is the product — but it makes
+     * an ANONYMOUS link, because the alternative is a forged request writing a
+     * row into the victim's account with no expiry. See `same-origin.ts`:
+     * `text/plain` dodges the CORS preflight and `request.json()` parses it
+     * anyway, so this is reachable from any page an owner visits.
+     *
+     * Before step 7 every create was ownerless and §7's "gains only what they
+     * could get themselves" held. Stamping an owner is what broke it.
+     */
+    const ours = isSameOrigin(request);
+    const clerkUserId = ours ? await viewerId() : null;
+    const authenticated = clerkUserId !== null;
 
     // The per-IP window first: it is the only layer that bounds what ONE
     // caller can spend, so everything after it is protected by it.
@@ -121,7 +140,7 @@ export const POST = async (request: NextRequest) => {
         slug: parsed.data.slug,
         title: parsed.data.title ?? null,
         expiresAt: parsed.data.expiresAt ?? null,
-        clerkUserId: null,
+        clerkUserId,
       },
       {
         db,
@@ -165,20 +184,66 @@ export const POST = async (request: NextRequest) => {
       { status: 201 },
     );
   } catch (error) {
-    if (isApiError(error)) {
-      return NextResponse.json(toWireError(error), { status: error.status });
-    }
-
-    /*
-     * Anything else is ours and is not described to the caller. A stack trace
-     * or a driver message in the response body tells a stranger about the
-     * inside of the service, and there is nothing they could do with it.
-     */
-    console.error("POST /api/links failed:", error);
-    const unexpected = new ApiError(
-      "unavailable",
-      "That didn’t go through. Try again in a minute.",
-    );
-    return NextResponse.json(toWireError(unexpected), { status: 503 });
+    return errorResponse(error, "POST /api/links");
   }
 };
+
+/**
+ * `GET /api/links?page=&q=&status=` — the dashboard's list. §7: session
+ * required.
+ *
+ * Offset pagination, which §7 chose over cursor because at N4's ten thousand
+ * links per account it holds and cursor pagination buys nothing for one user.
+ * `page`, `q` and `status` come from the URL rather than component state, so a
+ * filtered page 2 survives a refresh and the back button.
+ *
+ * The response carries the chip counts alongside the rows, because they cover
+ * every link the search matches rather than the page on screen — which is the
+ * whole reason this is answered here and not in the browser.
+ */
+export const GET = async (request: NextRequest) => {
+  try {
+    const clerkUserId = await requireViewer();
+
+    const params = request.nextUrl.searchParams;
+    const page = ListQuery.parse({
+      page: params.get("page") ?? undefined,
+      q: params.get("q") ?? undefined,
+      status: params.get("status") ?? undefined,
+    });
+
+    return NextResponse.json(
+      await listLinks(db, clerkUserId, {
+        page: page.page,
+        q: page.q,
+        status: page.status,
+      }),
+    );
+  } catch (error) {
+    return errorResponse(error, "GET /api/links");
+  }
+};
+
+/**
+ * The query string, read rather than trusted.
+ *
+ * Everything here arrived in a URL a stranger could have written, and two of
+ * the three reach SQL. A `page` of `-1` or `1e9` is not a failure worth
+ * reporting — the list simply starts at the first page — so these coerce
+ * rather than refuse, which is the opposite of the create body's shape check.
+ */
+const ListQuery = z.object({
+  page: z.coerce.number().int().positive().catch(1),
+  /*
+   * TRUNCATED, NOT DISCARDED. `.max(200).catch("")` turned a 201-character
+   * search into an empty one — which is not "no matches", it is "show me
+   * everything", the opposite of what anyone typing that long a string meant.
+   * The cap exists so the term reaching `ILIKE` is bounded, and slicing keeps
+   * both the bound and the intent.
+   */
+  q: z
+    .string()
+    .catch("")
+    .transform((value) => value.slice(0, 200)),
+  status: z.enum(["all", "live", "ended"]).catch("all"),
+});

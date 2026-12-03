@@ -7,13 +7,7 @@
  * the contract both sides are held to, so they do not change at the swap.
  */
 
-import {
-  mockDeleteLink,
-  mockGetLink,
-  mockGetStats,
-  mockListLinks,
-  mockUpdateLink,
-} from "@/lib/api/mock";
+import { mockGetStats } from "@/lib/api/mock";
 import { ApiError } from "@/lib/api/types";
 import { fromWireError } from "@/lib/api/wire";
 import type {
@@ -42,54 +36,84 @@ import type {
 export const createLink = async (
   input: CreateLinkInput,
 ): Promise<CreateLinkResult> => {
-  const response = await fetch("/api/links", {
+  return request<CreateLinkResult>("/api/links", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
   });
+};
 
-  // Read once: a body can only be consumed once, and the error path needs it
-  // too. `null` for a response that is not JSON at all — a proxy's error page,
-  // say — which `fromWireError` then turns into a plain `unavailable`.
+/** `GET /api/links?page=&q=&status=` — session required. */
+export const listLinks = async (query: LinkQuery = {}): Promise<LinkPage> => {
+  const params = new URLSearchParams();
+  if (query.page !== undefined) params.set("page", String(query.page));
+  if (query.q !== undefined && query.q !== "") params.set("q", query.q);
+  if (query.status !== undefined && query.status !== "all") {
+    params.set("status", query.status);
+  }
+
+  const search = params.toString();
+  return request<LinkPage>(`/api/links${search === "" ? "" : `?${search}`}`);
+};
+
+/** `GET /api/links/:id` — session required. 404 when it is not yours, never 403. */
+export const getLink = (id: string): Promise<Link> =>
+  request<Link>(`/api/links/${encodeURIComponent(id)}`);
+
+/** `PATCH /api/links/:id` — session required, and rejects a cross-origin request. */
+export const updateLink = (id: string, input: UpdateLinkInput): Promise<Link> =>
+  request<Link>(`/api/links/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+
+/** `DELETE /api/links/:id` — session required. Hard delete; the alias frees up. */
+export const deleteLink = async (id: string): Promise<void> => {
+  await request<void>(`/api/links/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+};
+
+/**
+ * One fetch, one error shape.
+ *
+ * Every function above answers the same way on failure — the `ApiError` and
+ * `ValidationError` the screens have read since step 2 — so the reading and
+ * rebuilding lives here once rather than five times. A 204 has no body and is
+ * not an error, which is why the parse is attempted rather than required.
+ */
+const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
+  const response = await fetch(path, init);
+
+  // Read once: a body can only be consumed once and the error path needs it
+  // too. `null` for anything that is not JSON — a proxy's error page, or a
+  // 204, which has no body by definition.
   const body: unknown = await response.json().catch(() => null);
 
   if (!response.ok) throw fromWireError(body, response.status);
 
   /*
-   * A 2xx whose body is not the documented shape is not a success. Cast
-   * straight through, `null` became a `CreateLinkResult` and the form cleared
-   * the address field and showed the sample card as though the link had been
-   * made — the worst available outcome, because the user then believes they
-   * have a link. A proxy or a captive portal answering 200 with HTML is the
-   * realistic way to get here.
+   * A 2xx WHOSE BODY IS NOT JSON IS NOT A SUCCESS, and this guard lives here
+   * rather than in one caller. It was written for `createLink` alone, where
+   * `null as CreateLinkResult` made the form clear the address and show the
+   * sample card as though a link had been made. The other four had the same
+   * hole with a worse ending — `null as LinkPage` reaches the list and crashes
+   * on `page.totalLinks`.
+   *
+   * 204 is the exception and is why this checks the STATUS rather than just
+   * the body: `deleteLink` has nothing to return, and `null` is the right
+   * answer there.
    */
-  if (
-    typeof body !== "object" ||
-    body === null ||
-    typeof (body as CreateLinkResult).shortUrl !== "string"
-  ) {
+  if (response.status !== 204 && (typeof body !== "object" || body === null)) {
     throw new ApiError(
       "unavailable",
       "That didn’t go through. Try again in a minute.",
     );
   }
 
-  return body as CreateLinkResult;
+  return body as T;
 };
-
-/** `GET /api/links?page=&sort=&q=&status=` — session required. */
-export const listLinks = (query?: LinkQuery): Promise<LinkPage> =>
-  mockListLinks(query);
-
-/** `GET /api/links/:id` — session required. 404 when it is not yours, never 403. */
-export const getLink = (id: string): Promise<Link> => mockGetLink(id);
-
-/** `PATCH /api/links/:id` — session required, and rejects a cross-origin request. */
-export const updateLink = (id: string, input: UpdateLinkInput): Promise<Link> =>
-  mockUpdateLink(id, input);
-
-/** `DELETE /api/links/:id` — session required. Hard delete; the alias frees up. */
-export const deleteLink = (id: string): Promise<void> => mockDeleteLink(id);
 
 /** `GET /api/links/:id/stats?range=` — session required. */
 export const getStats = (id: string, range: LinkRange): Promise<Stats> =>

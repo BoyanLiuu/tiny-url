@@ -18,6 +18,31 @@ import {
   resetMock,
 } from "@/lib/api/mock";
 
+/*
+ * THE SEAM IS STUBBED BACK TO THE MOCK.
+ *
+ * Step 7 made `listLinks`, `getLink`, `updateLink` and `deleteLink` real
+ * `fetch` calls, so an unstubbed render asks jsdom to reach a server that is
+ * not there. These tests are about what the SCREEN does with a realistic
+ * answer — which field reports which failure, what survives a save, what the
+ * cache does afterwards — and none of that is about HTTP.
+ *
+ * Pointed at the mock rather than a hand-written fake, because the mock is
+ * where the realistic answers live: "frees the alias on delete" needs the
+ * store, and so does every expiry case.
+ */
+vi.mock("@/lib/api/links", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/links")>();
+  const mock = await import("@/lib/api/mock");
+  return {
+    ...actual,
+    listLinks: mock.mockListLinks,
+    getLink: mock.mockGetLink,
+    updateLink: mock.mockUpdateLink,
+    deleteLink: mock.mockDeleteLink,
+  };
+});
+
 /**
  * `LinksView` reads and writes the URL. The stub writes through to jsdom's own
  * history rather than to a variable beside it, because the view reads the live
@@ -802,5 +827,42 @@ describe("paging through a long list", () => {
     expect(
       screen.queryByRole("navigation", { name: "Pages" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("a session that went away", () => {
+  it("offers sign-in rather than a Retry that cannot work", async () => {
+    /*
+     * A 401 is not a failure to load. `Try again` sends the identical request
+     * and is refused identically — a button that can never succeed is worse
+     * than no button. The `unauthenticated` code exists for this and nothing
+     * read it until a review pointed out that an expired session showed "Your
+     * links didn't load".
+     */
+    configureMock({ failure: "session" });
+
+    renderView();
+
+    expect(await screen.findByText("You’re signed out")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/sign-in",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("still shows the ordinary error state for anything else", async () => {
+    // The other half of the distinction: an `unavailable` list keeps its
+    // Retry, because retrying is exactly what might work.
+    configureMock({ failure: "list" });
+
+    renderView();
+
+    expect(await screen.findByText(/didn’t load/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Try again" }),
+    ).toBeInTheDocument();
   });
 });

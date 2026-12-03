@@ -154,6 +154,21 @@ export type ApiErrorCode =
   | "alias-reserved"
   | "unsafe-destination"
   | "rate-limited"
+  /**
+   * No session where one is required. 401, and distinct from `not-found` on
+   * purpose: §7 makes "no such link" and "not your link" the same answer so an
+   * id cannot be confirmed by probing, but "you are not signed in" is about
+   * the caller rather than the resource — the dashboard's answer to it is to
+   * send you to sign in, which it cannot do if it reads as a missing link.
+   */
+  | "unauthenticated"
+  /**
+   * A write that did not come from this site. 403, and deliberately not the
+   * 503 it first answered: 503 tells the caller to try again later, which is
+   * exactly the wrong advice for a forged request and exactly the right advice
+   * for the honest one that never existed.
+   */
+  | "cross-origin"
   | "not-found"
   | "unavailable";
 
@@ -168,6 +183,8 @@ const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
   "alias-reserved": 409,
   "unsafe-destination": 422,
   "rate-limited": 429,
+  unauthenticated: 401,
+  "cross-origin": 403,
   "not-found": 404,
   unavailable: 503,
 };

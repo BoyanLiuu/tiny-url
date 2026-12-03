@@ -71,9 +71,27 @@ export const ShortenForm = ({
   const queryClient = useQueryClient();
   const focusAtSubmit = useRef<Element | null>(null);
 
-  // A title is only ever read in the dashboard, which an anonymous creator
-  // never reaches, so the field is not offered to them. Clerk's own hook
-  // replaces this at step 7.
+  /*
+   * THE HOMEPAGE FORM ASSUMES ANONYMOUS, DELIBERATELY, and this is the one
+   * place step 7 did not reach a real session.
+   *
+   * Reading one here would cost the landing page its static shell. There is no
+   * `ClerkProvider` on this route — the point of its placement is that a
+   * recipient's browser never contacts an auth provider — so the session would
+   * have to come from the server, which makes the page runtime data and puts
+   * the hero behind a Suspense boundary. The page's whole design is that its
+   * text is in the HTML.
+   *
+   * What it costs: a signed-in visitor who shortens from the homepage is not
+   * offered the Title field, and reads "30 days at most without an account"
+   * when their link in fact has no ceiling. The route reads the session
+   * regardless, so the LINK is correct — it carries their id and no expiry.
+   * The form under-promises rather than over-promising, which is the right
+   * direction for the one to be wrong in.
+   *
+   * `mockSettings` still supplies it so the tests can set it; the dashboard's
+   * create form uses `useAuth()` now, because it has a provider above it.
+   */
   const signedIn = mockSettings().signedIn;
 
   const shorten = useMutation({

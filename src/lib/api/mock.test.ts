@@ -10,8 +10,9 @@ import { beforeEach, describe, expect, it } from "vitest";
  * tests; they were only ever reaching it through the seam by accident, and
  * that accident is what made them break the moment the seam became real.
  *
- * Each later step moves another function across, and each one will pull its
- * tests here down to `mock.ts` the same way.
+ * Step 7 moved the other four across — list, one link, update and delete — so
+ * only `getStats` still comes from the seam. Steps 9 and 10 take that one, at
+ * which point this file imports nothing from `links.ts` at all.
  */
 import {
   ageInDays,
@@ -20,16 +21,16 @@ import {
   configureMock,
   MOCK_HOST,
   mockCreateLink as createLink,
+  mockDeleteLink as deleteLink,
+  mockGetLink as getLink,
+  mockListLinks as listLinks,
   MOCK_OWNER_ID,
+  mockUpdateLink as updateLink,
   resetMock,
 } from "@/lib/api/mock";
-import {
-  deleteLink,
-  getLink,
-  getStats,
-  listLinks,
-  updateLink,
-} from "@/lib/api/links";
+// `getStats` is the last one still mocked behind the seam; steps 9 and 10 move
+// it, and this import comes down with it.
+import { getStats } from "@/lib/api/links";
 import {
   type ApiErrorCode,
   isApiError,

@@ -7,6 +7,16 @@ import { LinkForm } from "@/components/link-form";
 import { createLink } from "@/lib/api/links";
 import { configureMock, resetMock } from "@/lib/api/mock";
 
+/*
+ * `useAuth` stubbed, because this form now asks Clerk whether there is a
+ * session and these tests render it without `ClerkProvider` — which is the
+ * point of the provider living in the dashboard layout rather than at the
+ * root. Signed in is the case this screen exists for; the anonymous hint has
+ * its own test below.
+ */
+const session = { isLoaded: true, isSignedIn: true };
+vi.mock("@clerk/nextjs", () => ({ useAuth: () => session }));
+
 const push = vi.fn();
 
 vi.mock("next/navigation", () => ({

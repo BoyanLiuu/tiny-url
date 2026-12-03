@@ -8,6 +8,31 @@ import { getLink, listLinks } from "@/lib/api/links";
 import { configureMock, resetMock } from "@/lib/api/mock";
 import { dateInputFromInstant } from "@/lib/links/validate";
 
+/*
+ * THE SEAM IS STUBBED BACK TO THE MOCK.
+ *
+ * Step 7 made `listLinks`, `getLink`, `updateLink` and `deleteLink` real
+ * `fetch` calls, so an unstubbed render asks jsdom to reach a server that is
+ * not there. These tests are about what the SCREEN does with a realistic
+ * answer — which field reports which failure, what survives a save, what the
+ * cache does afterwards — and none of that is about HTTP.
+ *
+ * Pointed at the mock rather than a hand-written fake, because the mock is
+ * where the realistic answers live: "frees the alias on delete" needs the
+ * store, and so does every expiry case.
+ */
+vi.mock("@/lib/api/links", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/links")>();
+  const mock = await import("@/lib/api/mock");
+  return {
+    ...actual,
+    listLinks: mock.mockListLinks,
+    getLink: mock.mockGetLink,
+    updateLink: mock.mockUpdateLink,
+    deleteLink: mock.mockDeleteLink,
+  };
+});
+
 const push = vi.fn();
 
 vi.mock("next/navigation", () => ({

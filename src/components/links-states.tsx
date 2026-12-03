@@ -60,6 +60,32 @@ export const LinksEmpty = () => (
   </div>
 );
 
+/**
+ * The session went away — an expired one, or a sign-out in another tab.
+ *
+ * ITS OWN STATE, because `LinksError`'s Retry cannot fix a 401: the request
+ * will be refused identically however many times it is sent, and a button that
+ * can never succeed is worse than no button. The `unauthenticated` code exists
+ * precisely so this can be told apart from "the list didn't load", and until
+ * now nothing read it.
+ *
+ * A link rather than a redirect: being moved off the page you were looking at,
+ * without asking, is startling — and the dashboard is protected in middleware
+ * anyway, so the next navigation sends you to sign in regardless.
+ */
+export const LinksSignedOut = () => (
+  <div className="flex flex-col items-start gap-sm py-2xl" role="alert">
+    <h2 className="text-section">You’re signed out</h2>
+    <p className="max-w-[52ch] text-sm text-muted">
+      Your session ended, so your links can’t be shown. They are all still here
+      — signing back in brings them back.
+    </p>
+    <NextLink href="/sign-in" className="btn-sm btn-ink no-underline">
+      Sign in
+    </NextLink>
+  </div>
+);
+
 export const LinksError = ({ onRetry }: { onRetry: () => void }) => (
   <div className="flex flex-col items-start gap-sm py-2xl" role="alert">
     <h2 className="text-section">Your links didn’t load</h2>

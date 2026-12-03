@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { fieldClassName, FormField } from "@/components/form-field";
+import { useAuth } from "@clerk/nextjs";
+
 import { createLink } from "@/lib/api/links";
-import { mockSettings } from "@/lib/api/mock";
 import { focusFirstFailure } from "@/lib/links/focus";
 import { MOCK_HOST } from "@/lib/api/mock";
 import {
@@ -52,9 +53,18 @@ const FIELD_ORDER: readonly LinkField[] = ["url", "title", "slug", "expiresAt"];
  *    and a link created already paused is a thing nobody wants.
  */
 export const LinkForm = () => {
-  // Until step 7 there is no session; the create route is anonymous, so the
-  // hints below have to match what it will actually do.
-  const signedIn = mockSettings().signedIn;
+  /*
+   * The real session. This form only exists inside the dashboard, which is
+   * where `ClerkProvider` lives — so it can ask Clerk directly rather than
+   * being handed a prop.
+   *
+   * `isLoaded` matters: before Clerk resolves, `isSignedIn` is undefined, and
+   * reading that as "anonymous" would flash the 30-day warning at an owner
+   * who does not have a ceiling. Unknown is treated as signed in here because
+   * only a signed-in visitor can reach this screen at all.
+   */
+  const { isLoaded, isSignedIn } = useAuth();
+  const signedIn = !isLoaded || isSignedIn === true;
 
   const router = useRouter();
   const queryClient = useQueryClient();

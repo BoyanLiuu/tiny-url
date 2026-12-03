@@ -65,8 +65,14 @@ const cachedEmptyList = (client: QueryClient) =>
  */
 vi.mock("@/lib/api/links", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/links")>();
-  const { mockCreateLink } = await import("@/lib/api/mock");
-  return { ...actual, createLink: vi.fn(mockCreateLink) };
+  const mock = await import("@/lib/api/mock");
+  return {
+    ...actual,
+    createLink: vi.fn(mock.mockCreateLink),
+    // These tests read the store back to check what was saved, and step 7
+    // made the list a real `fetch` too.
+    listLinks: mock.mockListLinks,
+  };
 });
 
 beforeEach(() => {

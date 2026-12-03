@@ -14,6 +14,7 @@ import { DeleteLinkDialog } from "@/components/delete-link-dialog";
 import {
   LinksEmpty,
   LinksError,
+  LinksSignedOut,
   LinksLoading,
   LinksNoMatch,
   LinksPager,
@@ -137,8 +138,18 @@ export const LinksView = () => {
   // nothing to show, the other still has the rows from a moment ago. Rendering
   // the error panel on both put it above a populated table and took the
   // toolbar away with it.
-  const failedToLoad = links.isError && page === undefined;
-  const failedToRefresh = links.isError && page !== undefined;
+  /*
+   * A 401 is not a failure to load, it is a failure to be signed in — and the
+   * two want different screens, because `Try again` cannot fix the second.
+   * The `unauthenticated` code exists for exactly this and nothing read it
+   * until now: an expired session showed "Your links didn't load" with a
+   * button that would be refused identically every time.
+   */
+  const signedOut =
+    links.isError &&
+    (links.error as { code?: string }).code === "unauthenticated";
+  const failedToLoad = links.isError && !signedOut && page === undefined;
+  const failedToRefresh = links.isError && !signedOut && page !== undefined;
 
   /**
    * The toolbar stays mounted across every other state. Hiding it while the
@@ -210,6 +221,7 @@ export const LinksView = () => {
 
       {links.isPending && <LinksLoading />}
 
+      {signedOut && <LinksSignedOut />}
       {failedToLoad && <LinksError onRetry={() => void links.refetch()} />}
 
       {failedToRefresh && (
