@@ -1,6 +1,14 @@
 {
   "compilerOptions": {
-    "target": "ES2017",
+    // ES2020 for BigInt literals, which `src/lib/slug.ts` needs: the scramble
+    // multiplies the counter by a 2.65-billion key, and past the 3.4-millionth
+    // link that product is not representable as a `number`. ES2017 was
+    // create-next-app's default and nothing had needed more until now.
+    //
+    // `noEmit` is true, so this only gates syntax and lib typings — it changes
+    // no output. Next compiles for browserslist either way, and every browser
+    // it targets has had BigInt since 2018.
+    "target": "ES2020",
     "lib": ["dom", "dom.iterable", "esnext"],
     "allowJs": true,
     "skipLibCheck": true,

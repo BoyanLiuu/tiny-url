@@ -428,12 +428,22 @@ const collector = () => {
 export const collectCreateIssues = (
   input: CreateLinkInput,
   ownHost: string,
+  /**
+   * The clock the past-expiry rule is measured against. Optional so the mock
+   * and every existing caller keep working, and passed by `service.ts` so one
+   * create resolves every date against ONE instant: it was threading `now`
+   * into the 30-day ceiling and leaving this on the real clock, which is two
+   * clocks in one validation pass and a test that expires on a fixed date.
+   */
+  now = new Date(),
 ) => {
   const { issues, check } = collector();
 
   const url = check("url", () => assertValidDestination(input.url, ownHost));
   const title = check("title", () => normaliseTitle(input.title));
-  const expiresAt = check("expiresAt", () => normaliseExpiry(input.expiresAt));
+  const expiresAt = check("expiresAt", () =>
+    normaliseExpiry(input.expiresAt, now),
+  );
 
   const alias = input.slug?.trim() ?? "";
   if (alias !== "") check("slug", () => assertValidAlias(alias));

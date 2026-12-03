@@ -12,6 +12,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:db": "TINY_URL_DB_WRITE_TESTS=1 vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build",
     "fonts": "node scripts/fetch-fonts.mjs",
     "db:migrate": "prisma migrate deploy",

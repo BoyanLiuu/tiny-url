@@ -1,14 +1,29 @@
 // ARCHITECTURE §3, as Prisma sees it.
 //
-// EMPTY OF MODELS ON PURPOSE. Step 3 of the plan is the wiring and the schema
-// itself — "the `tiny_url` schema exists with no tables in it yet". The tables
-// arrive at step 4 with the create path, each carrying `@@schema("tiny_url")`.
+// READ THIS FIRST: one of §3's indexes is NOT in this file. The sweep's index
+// carries a `WHERE` predicate, which the schema DSL cannot express, so it
+// lives in `migrations/*/migration.sql` as hand-written SQL. Declaring it here
+// instead would produce a PLAIN index — one that passes every test and is
+// wrong in the way that costs: it would carry every owned link too, which is
+// most of what the predicate exists to exclude.
 //
-// `prisma db push` will never be safe on this schema once step 4 lands: §3's
-// design depends on partial indexes, and the schema DSL cannot express a
-// `WHERE` predicate, so those live as hand-written SQL in the migrations. Push
-// diffs the schema against the database and would drop them. Migrations only —
-// `pnpm db:new-migration` to author, `pnpm db:migrate` to apply.
+// `prisma db push` is therefore never safe on this schema: it diffs the schema
+// against the database and would drop that index. Migrations only — write the
+// SQL by hand, check it with `pnpm db:diff`, apply with `pnpm db:migrate`.
+//
+// `pnpm db:diff` DOES NOT ask to drop it, which is the question to ask of any
+// hand-written object in a Prisma-managed schema. Measured right after
+// applying: the diff is empty and `--exit-code` returns 0. Prisma does not
+// model index predicates at all, and rather than reporting an index it cannot
+// express as drift, it ignores it.
+//
+// So the index's NAME is not what protects it — the migration that creates it
+// says the name matters for that reason and the migration is wrong. It is
+// frozen (`decisions.md`, 2026-12-02: an applied migration is never edited),
+// which is why the correction lives here instead.
+//
+// `clicks` and `link_daily` are not here yet. They arrive with the click
+// pipeline and the rollup at steps 8 and 15; §3 describes all three.
 
 generator client {
   provider = "prisma-client"
@@ -28,4 +43,54 @@ datasource db {
   // table here could share a name with another app's and neither would know.
   // Matches cadence and paste.
   schemas = ["tiny_url"]
+}
+
+/// One short link. ARCHITECTURE §3.
+model Link {
+  /// A uuid v7, so ids sort by creation time — handy in a log, and it costs
+  /// nothing over v4. Not the `lnk_1` shape the mock issues; that was an
+  /// in-memory fixture's own idea.
+  id String @id @default(uuid(7))
+
+  /// The code or the custom alias — ONE namespace for both, as §4 requires.
+  /// A collision resolves differently depending on direction: an alias
+  /// duplicating an existing code is a 409 to the user, a generated code
+  /// duplicating an existing alias silently takes the next counter value.
+  /// The unique constraint is what makes either detectable, and §4 is explicit
+  /// that it is the ultimate safety net rather than the retry.
+  slug String @unique
+
+  destinationUrl String @map("destination_url")
+
+  /// Nullable and capped at 30 characters by the application, a limit chosen
+  /// for the width of a table cell. The list renders null as an em dash, which
+  /// is an ordinary state: the homepage keeps one headline input and an
+  /// anonymous creator never reaches a dashboard.
+  title String? @db.VarChar(30)
+
+  /// Clerk's user id as text, NOT a foreign key — Clerk owns identity and
+  /// there is no `users` table. Null for anonymous links, which never acquire
+  /// an owner because there is no claim flow.
+  clerkUserId String? @map("clerk_user_id")
+
+  /// The owner's reversible off switch, not a deletion marker. Delete removes
+  /// the row outright, which is why §3 has both child tables cascade.
+  isActive Boolean @default(true) @map("is_active")
+
+  /// Null means no end date, which in practice only an owned link has: the
+  /// create path defaults it to 30 days whenever there is no session.
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  /// The dashboard's only query: `WHERE clerk_user_id = $1 ORDER BY
+  /// created_at DESC`. Composite on purpose — the first column filters and the
+  /// second supplies the ordering, so rows arrive pre-sorted and the plan
+  /// loses its `Sort` node. Nothing creates this for you: Postgres indexes
+  /// primary keys and unique constraints automatically, never foreign keys,
+  /// and this is not even one.
+  @@index([clerkUserId, createdAt(sort: Desc)])
+  @@map("links")
+  @@schema("tiny_url")
 }
