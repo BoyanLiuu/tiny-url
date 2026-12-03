@@ -1,16 +1,29 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+/*
+ * CREATE COMES FROM THE MOCK, NOT FROM THE SEAM, and the rest still comes
+ * from the seam because the rest is still mocked.
+ *
+ * `links.ts`'s `createLink` became a real `fetch` at step 6, so calling it
+ * here asked jsdom to reach `/api/links` with no server behind it —
+ * `TypeError: Failed to parse URL`, thirteen times. These are the MOCK's
+ * tests; they were only ever reaching it through the seam by accident, and
+ * that accident is what made them break the moment the seam became real.
+ *
+ * Each later step moves another function across, and each one will pull its
+ * tests here down to `mock.ts` the same way.
+ */
 import {
   ageInDays,
   bucketsFor,
   clearMockLinks,
   configureMock,
   MOCK_HOST,
+  mockCreateLink as createLink,
   MOCK_OWNER_ID,
   resetMock,
 } from "@/lib/api/mock";
 import {
-  createLink,
   deleteLink,
   getLink,
   getStats,
@@ -27,7 +40,17 @@ import {
 /** Latency is the point of the mock, but not of these tests. */
 beforeEach(() => {
   resetMock();
-  configureMock({ latencyMs: 0 });
+  /*
+   * `signedIn` is set EXPLICITLY, not inherited. These tests used to lean on
+   * the module's default, and step 6 flipped it to `false` — because the real
+   * create path is anonymous until Clerk lands — which failed eight of them at
+   * once. A test that depends on a default it does not name is a test that
+   * breaks when something unrelated changes its mind.
+   *
+   * The signed-in cases are the majority here, so that is the default for the
+   * suite; the anonymous ones say so individually, as they already did.
+   */
+  configureMock({ latencyMs: 0, signedIn: true });
 });
 
 const expectApiError = async (call: Promise<unknown>, code: ApiErrorCode) => {

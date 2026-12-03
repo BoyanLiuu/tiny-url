@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { PrismaClient } from "@/generated/prisma/client";
 import { isApiError, isValidationError } from "@/lib/api/types";
 import { memoryCounter, sequenceCounter } from "@/lib/links/counter";
+import { allowAllDestinations } from "@/lib/links/safe-browsing";
 import {
   ANONYMOUS_EXPIRY_DAYS,
   createLink,
@@ -329,6 +330,59 @@ describe("createLink", () => {
     );
 
     expect(link.expiresAt).toBe("2099-01-01T00:00:00.000Z");
+  });
+
+  it("reports a flagged destination alongside the other failures", async () => {
+    /*
+     * §7: a failed write answers with every field that failed. §8's Safe
+     * Browsing verdict is part of that pass, not a second round trip — the
+     * design's create screen draws a bad alias and a flagged destination
+     * together, and a check run after validation threw would be a resubmit
+     * later.
+     */
+    const error = await createLink(
+      { url: "https://evil.example/login", slug: "ab", clerkUserId: null },
+      {
+        ...deps(),
+        safeBrowsing: {
+          check: async () => ({
+            field: "url" as const,
+            code: "unsafe-destination" as const,
+            message: "flagged",
+          }),
+        },
+      },
+    ).catch((caught: unknown) => caught);
+
+    expect(isValidationError(error)).toBe(true);
+    if (!isValidationError(error)) return;
+    expect(error.issues.map((issue) => issue.code).sort()).toEqual([
+      "invalid-alias",
+      "unsafe-destination",
+    ]);
+  });
+
+  it("does not ask about a destination that did not parse", async () => {
+    // Nothing to look up, and sending Google a string that is not a URL spends
+    // a request to be told so.
+    const check = vi.fn(async () => null);
+    await createLink(
+      { url: "not-a-url", clerkUserId: null },
+      { ...deps(), safeBrowsing: { check } },
+    ).catch(() => undefined);
+
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  it("creates the link when Safe Browsing has nothing against it", async () => {
+    // Including when it could not ask at all: §8 fails open, so this caller
+    // cannot tell "clean" from "unreachable" — by design.
+    const link = await createLink(
+      { url: "https://example.com/fine", clerkUserId: null },
+      { ...deps(), safeBrowsing: allowAllDestinations() },
+    );
+
+    expect(link.slug).toBe(codeForCounter(1n, K));
   });
 
   it("refuses a destination pointing back at this site", async () => {

@@ -14,14 +14,21 @@ vi.mock("next/navigation", () => ({
 }));
 
 /**
- * The real seam, wrapped so the call can be inspected. What the form sends is
- * the thing under test for the expiry: the mock normalises a bare date and an
- * instant to the same value because it runs in the browser's own timezone, so
- * only the argument shows which one crossed the boundary.
+ * The seam, wrapped so the call can be inspected — and pointed at the MOCK.
+ *
+ * What the form sends is the thing under test for the expiry: the mock
+ * normalises a bare date and an instant to the same value because it runs in
+ * the browser's own timezone, so only the argument shows which one crossed the
+ * boundary.
+ *
+ * `mockCreateLink` and not `actual.createLink`, because that became a real
+ * `fetch("/api/links")` at step 6 — wrapping it asked jsdom to reach a server
+ * that is not there, and every submit came back as "that didn't go through".
  */
 vi.mock("@/lib/api/links", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/links")>();
-  return { ...actual, createLink: vi.fn(actual.createLink) };
+  const { mockCreateLink } = await import("@/lib/api/mock");
+  return { ...actual, createLink: vi.fn(mockCreateLink) };
 });
 
 const renderForm = (
@@ -49,7 +56,14 @@ const helpFor = (id: string) => document.getElementById(`${id}-help`);
 
 beforeEach(() => {
   resetMock();
-  configureMock({ latencyMs: 0 });
+  /*
+   * `signedIn` SET EXPLICITLY, not inherited. Step 6 flipped the default to
+   * `false`, because the real create route is anonymous until Clerk lands —
+   * and these tests cover the signed-in form, so they say so. A test that
+   * leans on a default it does not name breaks when something unrelated
+   * changes its mind.
+   */
+  configureMock({ latencyMs: 0, signedIn: true });
   push.mockClear();
   vi.mocked(createLink).mockClear();
 });

@@ -14,8 +14,21 @@ const CONFIRMATION_MS = 2500;
  * confirmation: a destination long enough to be worth shortening truncates to
  * something unreadable, and `Open the link` verifies it properly.
  */
-export const ShortLinkCard = ({ shortUrl }: { shortUrl: string }) => {
+export const ShortLinkCard = ({
+  shortUrl,
+  qrSvg,
+}: {
+  shortUrl: string;
+  /**
+   * SVG markup the server rendered on create. Absent on the sample card,
+   * which is why the toggle below only exists once there is a real link —
+   * offering a QR code for a made-up address would be a dead control, which
+   * is the thing this page is careful not to do anywhere else.
+   */
+  qrSvg?: string;
+}) => {
   const [confirmation, setConfirmation] = useState("");
+  const [showQr, setShowQr] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const copy = async () => {
@@ -121,10 +134,51 @@ export const ShortLinkCard = ({ shortUrl }: { shortUrl: string }) => {
         >
           Open the link
         </a>
+        {qrSvg !== undefined && (
+          <button
+            type="button"
+            onClick={() => setShowQr((open) => !open)}
+            aria-expanded={showQr}
+            // No `aria-controls`: the panel is only in the tree while it is
+            // open, so the id it would name does not exist on first paint, and
+            // an ARIA reference to nothing is worse than none. Same reasoning
+            // as the hero form's disclosure.
+            className="inline-flex min-h-[var(--control)] items-center text-sm link-rule"
+          >
+            {showQr ? "Hide QR code" : "QR code"}
+          </button>
+        )}
+
         <span className="text-xs text-muted" role="status">
           {confirmation}
         </span>
       </div>
+
+      {/*
+       * Collapsed by default, and that is a choice about the card rather than
+       * about the feature. This card's subject is the address — it is rotated,
+       * tight, and already carries the label, the link, Copy and Open. A code
+       * big enough to scan would be the largest thing on it and would push the
+       * address out of the position the design gives it.
+       *
+       * `dangerouslySetInnerHTML` because the markup is an SVG this server
+       * rendered from a URL it issued seconds ago, never anything a visitor
+       * typed: `qrcode` emits paths from the encoded bytes, and the address is
+       * not interpolated into the markup. The alternative is parsing an SVG in
+       * the browser to rebuild it as React elements, which trusts the same
+       * string by a longer route.
+       */}
+      {showQr && qrSvg !== undefined && (
+        <div className="flex flex-col items-start gap-2xs">
+          <div
+            className="w-[min(100%,10rem)] rounded-input border border-rule bg-paper"
+            dangerouslySetInnerHTML={{ __html: qrSvg }}
+          />
+          <p className="text-xs text-muted">
+            Points at the short link, so the clicks are counted.
+          </p>
+        </div>
+      )}
     </article>
   );
 };

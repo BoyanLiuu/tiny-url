@@ -63,7 +63,20 @@ type MockSettings = {
 const settings: MockSettings = {
   latencyMs: 400,
   failure: "none",
-  signedIn: true,
+  /*
+   * FALSE SINCE STEP 6, and it is the create path that made it a lie.
+   *
+   * `POST /api/links` is real now and Clerk is not wired until step 7, so
+   * every link created today is anonymous: no owner, and §3's 30-day ceiling.
+   * Left at `true`, the homepage offered a Title field that would land on an
+   * ownerless link no dashboard can show, and hid the "30 days at most"
+   * warning on an expiry the server would refuse.
+   *
+   * The cost is that the signed-in homepage goes unexercised for one step.
+   * Step 7 replaces this whole object with a real session, at which point the
+   * dashboard reads real rows too.
+   */
+  signedIn: false,
 };
 
 export const configureMock = (next: Partial<MockSettings>) => {
@@ -150,12 +163,23 @@ const seed = (): Link[] => [
   },
 ];
 
+/**
+ * Back to the defaults.
+ *
+ * THE VALUES HERE ARE THE DEFAULTS, not the object literal above — this runs
+ * at module load, so anything it sets wins. Changing `signedIn` to `false` in
+ * the literal and not here did precisely nothing: the homepage went on
+ * offering a Title field that lands on an ownerless link no dashboard shows,
+ * and went on hiding the "30 days at most" warning on an expiry the server
+ * refuses. Two places, one of them inert, and the comment explaining the
+ * change sat on the inert one.
+ */
 export const resetMock = () => {
   store = seed();
   nextId = store.length;
   settings.latencyMs = 400;
   settings.failure = "none";
-  settings.signedIn = true;
+  settings.signedIn = false;
 };
 
 resetMock();

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ShortLinkCard } from "@/components/short-link-card";
+import type { CreateLinkResult } from "@/lib/api/types";
 import { ShortenForm } from "@/components/shorten-form";
 
 /**
@@ -30,7 +31,7 @@ export const ShortenHero = ({
   lead: React.ReactNode;
   record: React.ReactNode;
 }) => {
-  const [shortUrl, setShortUrl] = useState<string | null>(null);
+  const [created, setCreated] = useState<CreateLinkResult | null>(null);
 
   return (
     <div className="gap-columns container-page grid grid-cols-1 items-center lg:grid-cols-12">
@@ -40,11 +41,26 @@ export const ShortenHero = ({
       <div className="flex flex-col gap-md sm:gap-lg lg:col-span-6">
         {heading}
         {lead}
-        <ShortenForm onShortened={setShortUrl} />
+        <ShortenForm onShortened={setCreated} />
       </div>
 
       <div className="relative grid content-center lg:col-span-6 lg:min-h-[36rem]">
-        <ShortLinkCard shortUrl={shortUrl ?? sampleShortUrl} />
+        {/*
+         * `key` on the address, so a second shorten gets a FRESH card rather
+         * than the old one holding its state. Without it the previous link's
+         * QR panel stayed open under the new address — a picture that scans to
+         * somewhere the card no longer names — and "Copied" lingered from a
+         * link that is no longer on screen.
+         *
+         * A key rather than an effect that resets both: resetting state in an
+         * effect is the pattern React's own lint rule rejects, and "a new link
+         * is a new card" is the honest description of what is happening.
+         */}
+        <ShortLinkCard
+          key={created?.shortUrl ?? sampleShortUrl}
+          shortUrl={created?.shortUrl ?? sampleShortUrl}
+          qrSvg={created?.qrSvg}
+        />
         {record}
       </div>
     </div>

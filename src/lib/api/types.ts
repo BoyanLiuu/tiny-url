@@ -42,6 +42,15 @@ export type CreateLinkInput = {
 export type CreateLinkResult = {
   slug: string;
   shortUrl: string;
+  /**
+   * The QR code, as SVG markup rendered on the server.
+   *
+   * In the response rather than behind a route of its own: §7's API surface
+   * has no endpoint for it, and the picture cannot change once the link
+   * exists, so fetching it separately would be a second round trip for a
+   * constant. Optional because the mock does not produce one.
+   */
+  qrSvg?: string;
 };
 
 export type UpdateLinkInput = {

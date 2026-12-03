@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 
 import { fieldClassName, FormField } from "@/components/form-field";
 import { createLink } from "@/lib/api/links";
+import { mockSettings } from "@/lib/api/mock";
 import { focusFirstFailure } from "@/lib/links/focus";
 import { MOCK_HOST } from "@/lib/api/mock";
 import {
@@ -51,6 +52,10 @@ const FIELD_ORDER: readonly LinkField[] = ["url", "title", "slug", "expiresAt"];
  *    and a link created already paused is a thing nobody wants.
  */
 export const LinkForm = () => {
+  // Until step 7 there is no session; the create route is anonymous, so the
+  // hints below have to match what it will actually do.
+  const signedIn = mockSettings().signedIn;
+
   const router = useRouter();
   const queryClient = useQueryClient();
   const [url, setUrl] = useState("");
@@ -274,7 +279,22 @@ export const LinkForm = () => {
         <FormField
           id="expires"
           label="Stop on"
-          hint="Leave empty and it never stops."
+          /*
+           * The same source the hero reads, and for the same reason: until
+           * Clerk lands, `POST /api/links` has no session to read and
+           * hardcodes an ownerless link. This screen promised "it never
+           * stops" while the server stored §3's 30-day ceiling and refused a
+           * longer date with "Without an account…" — a form arguing with its
+           * own API.
+           *
+           * Step 7 replaces `mockSettings` with a real session and both forms
+           * start telling the truth without changing.
+           */
+          hint={
+            signedIn
+              ? "Leave empty and it never stops."
+              : "30 days at most without an account, which is also what an empty field gives you."
+          }
           error={errors.expiresAt}
         >
           <input

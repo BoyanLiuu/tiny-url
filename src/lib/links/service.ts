@@ -2,6 +2,7 @@ import type { Link as LinkRow, PrismaClient } from "@/generated/prisma/client";
 import { ApiError, type FieldIssue, ValidationError } from "@/lib/api/types";
 import type { Link } from "@/lib/api/types";
 import type { Counter } from "@/lib/links/counter";
+import type { SafeBrowsing } from "@/lib/links/safe-browsing";
 import { collectCreateIssues } from "@/lib/links/validate";
 import { codeForCounter } from "@/lib/slug";
 
@@ -55,6 +56,16 @@ export type CreateLinkDeps = {
   ownHost: string;
   /** Injected so a test can fix the clock the 30-day default is measured from. */
   now?: () => Date;
+  /**
+   * §8's third layer. Omitted means no checking — `allowAllDestinations()` is
+   * the way to say that deliberately.
+   *
+   * It lives in the service rather than the route because §7 requires its
+   * verdict to arrive with the other field failures: the design's create screen
+   * shows a bad address and a flagged destination together, and a check run
+   * after validation threw would be a resubmit later.
+   */
+  safeBrowsing?: SafeBrowsing;
 };
 
 /** The API's shape, from a database row. §3's `totalClicks` is derived, not stored. */
@@ -141,6 +152,20 @@ export const createLink = async (
       code: "invalid-expiry",
       message: `Without an account a link can last ${ANONYMOUS_EXPIRY_DAYS} days at most.`,
     });
+  }
+
+  /*
+   * §8's Safe Browsing lookup, appended to the same pass. It fails open by
+   * design — see `safe-browsing.ts` — so a null here means either "nothing
+   * against it" or "could not ask", and the two are deliberately
+   * indistinguishable to this caller.
+   *
+   * Only asked when the URL parsed. There is nothing to look up otherwise, and
+   * sending Google a string that is not a URL spends a request to be told so.
+   */
+  if (url !== undefined && deps.safeBrowsing !== undefined) {
+    const unsafe = await deps.safeBrowsing.check(url.toString());
+    if (unsafe !== null) issues.push(unsafe);
   }
 
   // The reporting half of the alias check. See the note above on why this is

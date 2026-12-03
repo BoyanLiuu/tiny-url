@@ -9,6 +9,7 @@ import { createLink } from "@/lib/api/links";
 import { focusFirstFailure } from "@/lib/links/focus";
 import { instantFromDateInput } from "@/lib/links/validate";
 import { MOCK_HOST, mockSettings } from "@/lib/api/mock";
+import type { CreateLinkResult } from "@/lib/api/types";
 import {
   isApiError,
   isValidationError,
@@ -54,7 +55,12 @@ const FIELD_ORDER: readonly LinkField[] = ["url", "slug", "title", "expiresAt"];
 export const ShortenForm = ({
   onShortened,
 }: {
-  onShortened: (shortUrl: string) => void;
+  /**
+   * The whole result, not just the address: the server renders the QR code on
+   * create, so passing only the url would mean asking for it again or
+   * rendering it in the browser — and `qrcode` has no business in the bundle.
+   */
+  onShortened: (result: CreateLinkResult) => void;
 }) => {
   const [url, setUrl] = useState("");
   const [slug, setSlug] = useState("");
@@ -80,7 +86,7 @@ export const ShortenForm = ({
       setExpiresAt("");
       // Put away with the values it held, or it sits open over empty fields.
       setShowMore(false);
-      onShortened(result.shortUrl);
+      onShortened(result);
       // The dashboard's cached list predates this link, so it has to be
       // refetched or a link made here is missing from the list it belongs on.
       void queryClient.invalidateQueries({ queryKey: ["links"] });

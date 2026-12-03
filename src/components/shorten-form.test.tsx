@@ -47,15 +47,38 @@ const cachedEmptyList = (client: QueryClient) =>
     counts: { all: 0, live: 0, ended: 0 },
   });
 
-/** The real seam, wrapped so "this was never sent" can be asserted. */
+/*
+ * The seam, wrapped so "this was never sent" can be asserted — and pointed at
+ * the MOCK rather than the real one.
+ *
+ * `links.ts`'s `createLink` became a real `fetch("/api/links")` at step 6, so
+ * wrapping the real one asked jsdom to reach a server that is not there and
+ * every submit came back as "that didn't go through". These tests are about
+ * what the FORM does with a realistic answer — reports every failed field,
+ * clears only the one being edited, sends a picked day as an instant — and
+ * none of that is about HTTP.
+ *
+ * `mockCreateLink` and not a hand-written fake, because the mock is where the
+ * realistic answers live: "reports an alias that is taken, which only the
+ * store knows" needs the store. The `vi.fn` wrapper is kept, which is what
+ * `vi.mocked(createLink).mock.calls` reads.
+ */
 vi.mock("@/lib/api/links", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/links")>();
-  return { ...actual, createLink: vi.fn(actual.createLink) };
+  const { mockCreateLink } = await import("@/lib/api/mock");
+  return { ...actual, createLink: vi.fn(mockCreateLink) };
 });
 
 beforeEach(() => {
   resetMock();
-  configureMock({ latencyMs: 0 });
+  /*
+   * `signedIn` SET EXPLICITLY, not inherited. Step 6 flipped the default to
+   * `false`, because the real create route is anonymous until Clerk lands —
+   * and these tests cover the signed-in form, so they say so. A test that
+   * leans on a default it does not name breaks when something unrelated
+   * changes its mind.
+   */
+  configureMock({ latencyMs: 0, signedIn: true });
   vi.mocked(createLink).mockClear();
 });
 
@@ -79,7 +102,11 @@ describe("a successful shorten", () => {
     await userEvent.click(submit);
 
     await waitFor(() => expect(onShortened).toHaveBeenCalledTimes(1));
-    expect(onShortened.mock.calls[0][0]).toContain(`https://${MOCK_HOST}/`);
+    // The whole result crosses, not just the address: the server renders the
+    // QR code on create, and the card needs it.
+    expect(onShortened.mock.calls[0][0].shortUrl).toContain(
+      `https://${MOCK_HOST}/`,
+    );
     expect(input).toHaveValue("");
   });
 });
@@ -265,7 +292,7 @@ describe("the alias field, visible on the homepage", () => {
     await userEvent.click(submit);
 
     await waitFor(() => expect(onShortened).toHaveBeenCalled());
-    expect(onShortened.mock.calls[0][0]).toContain("/spring");
+    expect(onShortened.mock.calls[0][0].shortUrl).toContain("/spring");
   });
 
   it("reports the address and the alias together", async () => {
