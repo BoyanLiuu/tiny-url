@@ -9,7 +9,7 @@ import { ClicksChart } from "@/components/clicks-chart";
 import { CopyButton } from "@/components/copy-button";
 import { LinkStatusChip } from "@/components/link-status-chip";
 import { getLink, getStats } from "@/lib/api/links";
-import { MOCK_HOST } from "@/lib/api/mock";
+import { shortHost, shortOrigin } from "@/lib/links/short-host";
 import { isApiError, type Link, type LinkRange } from "@/lib/api/types";
 
 const RANGES = [
@@ -209,6 +209,7 @@ export const LinkDetailView = ({ id }: { id: string }) => {
             series={stats.data.series}
             granularity={stats.data.granularity}
             buckets={stats.data.buckets}
+            start={stats.data.start}
           />
 
           <div className="grid gap-xl lg:grid-cols-3">
@@ -277,10 +278,10 @@ const HeaderCard = ({ link }: { link: Link }) => (
         </h1>
         <div className="flex flex-wrap items-center gap-xs">
           <span className="font-outlier text-md break-all sm:text-lg">
-            {MOCK_HOST}/{link.slug}
+            {shortHost()}/{link.slug}
           </span>
           <CopyButton
-            shortUrl={`https://${MOCK_HOST}/${link.slug}`}
+            shortUrl={`${shortOrigin()}/${link.slug}`}
             name={link.title ?? link.slug}
           />
         </div>

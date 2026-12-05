@@ -1,13 +1,27 @@
 /**
  * The only module the client uses to reach the API. ARCHITECTURE §9.
  *
- * Today every function delegates to the in-memory mock. Each later step
- * replaces one of these bodies with a real `fetch` against the route in §7,
- * and that step is not done while its mock call survives. The signatures are
- * the contract both sides are held to, so they do not change at the swap.
+ * EVERY FUNCTION HERE IS NOW A REAL REQUEST. Step 2 built this seam against an
+ * in-memory mock so the screens could be written against realistic answers
+ * before any of the backend existed, on the rule that a step is not done while
+ * its mock call survives. Step 9 replaced the last one, `getStats`.
+ *
+ * ONE IMPORT OF `mock.ts` SURVIVES IN APP CODE, and it is not data:
+ * `shorten-form.tsx` reads `mockSettings()` for `signedIn`, which is the
+ * homepage's last piece of pretend state — it decides whether the form offers
+ * a Title field and whether it warns about the 30-day ceiling. Step 10 is
+ * where that becomes the real session.
+ *
+ * The nine components that took `MOCK_HOST` from here no longer do; they read
+ * `links/short-host.ts`. That was a real defect, not a leftover — they
+ * rendered a hardcoded `tiny-url.vercel.app` wherever they ran, so on
+ * localhost the page displayed and COPIED an address that was not the one
+ * serving it, while the create endpoint answered the correct one.
+ *
+ * The signatures never changed across any of those swaps, which was the point
+ * of writing them down first.
  */
 
-import { mockGetStats } from "@/lib/api/mock";
 import { ApiError } from "@/lib/api/types";
 import { fromWireError } from "@/lib/api/wire";
 import type {
@@ -115,6 +129,16 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
   return body as T;
 };
 
-/** `GET /api/links/:id/stats?range=` — session required. */
+/**
+ * `GET /api/links/:id/stats?range=` — session required.
+ *
+ * THE LAST MOCK IS GONE. Step 2 built this seam so the screens could be
+ * written against realistic answers before any of it existed, and said the
+ * step is not done while its mock survives. Every function here is now a real
+ * request, so `lib/api/mock.ts` is only a test fixture — which is the one
+ * thing it should be.
+ */
 export const getStats = (id: string, range: LinkRange): Promise<Stats> =>
-  mockGetStats(id, range);
+  request<Stats>(
+    `/api/links/${encodeURIComponent(id)}/stats?range=${encodeURIComponent(range)}`,
+  );

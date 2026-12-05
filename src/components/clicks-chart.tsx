@@ -45,7 +45,22 @@ export const fillGaps = (
   series: SeriesPoint[],
   granularity: SeriesGranularity,
   buckets: number,
-  now = Date.now(),
+  /*
+   * THE SERVER'S WINDOW START, NOT THE BROWSER'S CLOCK, and this parameter
+   * used to be `now = Date.now()`.
+   *
+   * The axis was laid out `buckets` back from whatever time the BROWSER
+   * thought it was, while the series came from a window the SERVER chose.
+   * Those clocks are not the same one — minutes apart on a laptop that has
+   * been asleep — so crossing an hour or a UTC midnight between the response
+   * arriving and React rendering it shifted the whole axis by one bucket: the
+   * oldest bucket's clicks fell outside the generated range and vanished, and
+   * an empty bar appeared at the newest end. A review found it; the symptom
+   * would have been a chart quietly missing its first bar.
+   *
+   * `Stats.start` exists for this, so the two always agree.
+   */
+  start: string,
 ): SeriesPoint[] => {
   const step = granularity === "hour" ? HOUR_MS : 24 * HOUR_MS;
   const byBucket = new Map<number, number>();
@@ -58,9 +73,9 @@ export const fillGaps = (
   }
 
   const filled: SeriesPoint[] = [];
-  const latest = Math.floor(now / step);
-  for (let index = buckets - 1; index >= 0; index -= 1) {
-    const bucket = latest - index;
+  const first = Math.floor(new Date(start).getTime() / step);
+  for (let index = 0; index < buckets; index += 1) {
+    const bucket = first + index;
     filled.push({
       at: new Date(bucket * step).toISOString(),
       clicks: byBucket.get(bucket) ?? 0,
@@ -73,12 +88,14 @@ export const ClicksChart = ({
   series,
   granularity,
   buckets,
+  start,
 }: {
   series: SeriesPoint[];
   granularity: SeriesGranularity;
   buckets: number;
+  start: string;
 }) => {
-  const data = fillGaps(series, granularity, buckets);
+  const data = fillGaps(series, granularity, buckets, start);
   const format = granularity === "hour" ? TIME : DAY;
 
   return (

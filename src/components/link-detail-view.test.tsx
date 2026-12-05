@@ -29,6 +29,10 @@ vi.mock("@/lib/api/links", async (importOriginal) => {
     getLink: mock.mockGetLink,
     updateLink: mock.mockUpdateLink,
     deleteLink: mock.mockDeleteLink,
+    // Step 9 made `getStats` a real request too, so it joins the list. It was
+    // the last function reaching the mock THROUGH the seam rather than being
+    // pointed at it, which is the third time that has broken a test file here.
+    getStats: mock.mockGetStats,
   };
 });
 

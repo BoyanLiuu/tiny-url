@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 
 import { errorResponse } from "@/lib/api/error-response";
+import { readId } from "@/lib/api/read-id";
 import { assertSameOrigin } from "@/lib/api/same-origin";
 import { ApiError, TITLE_MAX_LENGTH } from "@/lib/api/types";
 import { requireViewer } from "@/lib/auth/viewer";
@@ -26,23 +27,6 @@ import { deleteLink, getLink, updateLink } from "@/lib/links/queries";
  * links. A forged GET leaks nothing to the forger — the response goes to the
  * owner's browser and the attacker's page cannot read it across origins.
  */
-
-/**
- * Keyed by id, not slug, because §7's pages and their stats name the same
- * thing.
- *
- * A BAD ID IS A 404, NOT A 503. This was `z.string().parse(id)`, which throws
- * a `ZodError` — and `errorResponse` has no idea what that is, so it logged a
- * stack trace and answered 503 "try again in a minute" for a path that will
- * never work. An id that cannot be an id names no link, which is the same
- * answer as an id that names someone else's.
- */
-const readId = (id: string): string => {
-  if (id.length === 0 || id.length > 64) {
-    throw new ApiError("not-found", "That link isn’t here any more.");
-  }
-  return id;
-};
 
 export const GET = async (
   _request: NextRequest,

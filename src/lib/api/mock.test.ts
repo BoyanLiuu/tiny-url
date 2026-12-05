@@ -10,9 +10,9 @@ import { beforeEach, describe, expect, it } from "vitest";
  * tests; they were only ever reaching it through the seam by accident, and
  * that accident is what made them break the moment the seam became real.
  *
- * Step 7 moved the other four across — list, one link, update and delete — so
- * only `getStats` still comes from the seam. Steps 9 and 10 take that one, at
- * which point this file imports nothing from `links.ts` at all.
+ * Step 7 moved the other four across — list, one link, update and delete —
+ * and step 9 took `getStats`, the last one. This file now imports NOTHING from
+ * `links.ts`: it tests the fixture, and the fixture is reached by its own name.
  */
 import {
   ageInDays,
@@ -23,14 +23,12 @@ import {
   mockCreateLink as createLink,
   mockDeleteLink as deleteLink,
   mockGetLink as getLink,
+  mockGetStats as getStats,
   mockListLinks as listLinks,
   MOCK_OWNER_ID,
   mockUpdateLink as updateLink,
   resetMock,
 } from "@/lib/api/mock";
-// `getStats` is the last one still mocked behind the seam; steps 9 and 10 move
-// it, and this import comes down with it.
-import { getStats } from "@/lib/api/links";
 import {
   type ApiErrorCode,
   isApiError,

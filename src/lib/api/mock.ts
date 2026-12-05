@@ -32,7 +32,18 @@ import {
 } from "@/lib/api/types";
 import { collectCreateIssues, collectUpdateIssues } from "@/lib/links/validate";
 import { linkStatus } from "@/lib/links/status";
+import { ALL_TIME_MAX_DAYS } from "@/lib/stats/window";
 
+/**
+ * The fixture's own host, used only INSIDE this file and its test — for the
+ * self-reference check and the short URL the mock hands back.
+ *
+ * NO APP CODE IMPORTS THIS ANY MORE. Nine components used to, and rendered it
+ * as the live host wherever they ran, so on localhost and on every preview
+ * deployment the page displayed and copied an address that was not the one
+ * serving it. `lib/links/short-host.ts` is what they read now; this stays
+ * because a fixture still needs a host to be consistent about.
+ */
 export const MOCK_HOST = "tiny-url.vercel.app";
 
 /** The signed-in owner every seeded link belongs to. Step 7 replaces this with Clerk. */
@@ -458,7 +469,10 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
 /** The longest "all time" window, however old the link is. */
-const ALL_TIME_DAYS = 45;
+/* `ALL_TIME_MAX_DAYS` is `lib/stats/window.ts`'s, imported rather than
+ * copied: this fixture and the real endpoint quoting different caps is
+ * exactly the drift that let step 9 ship without one. */
+const ALL_TIME_DAYS = ALL_TIME_MAX_DAYS;
 
 /** How wide a bucket is for each range. 24 hours is the only hourly one. */
 const GRANULARITY: Record<LinkRange, "hour" | "day"> = {
@@ -645,10 +659,18 @@ export const mockGetStats = async (
   const totalClicks = series.reduce((sum, point) => sum + point.clicks, 0);
   const newest = series.at(-1);
 
+  const bucketStart = Math.floor(now / step) * step;
+
   return {
     range,
     granularity,
     buckets,
+    /*
+     * The oldest bucket's boundary, matching the real endpoint's `start`. The
+     * fixture has to carry it too, or the chart's own tests would pass against
+     * a shape the API does not send.
+     */
+    start: new Date(bucketStart - (buckets - 1) * step).toISOString(),
     totalClicks,
     // Across the range, not per day: the constant pepper is what makes that
     // countable at all.

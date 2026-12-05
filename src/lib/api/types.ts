@@ -105,6 +105,17 @@ export type Stats = {
   range: LinkRange;
   granularity: SeriesGranularity;
   /**
+   * ISO instant of the first bucket, so the chart lays its axis out against
+   * the window the SERVER chose.
+   *
+   * Without it `fillGaps` rebuilt the axis from `Date.now()` in the browser,
+   * and the two clocks are not the same one — crossing an hour or a UTC
+   * midnight between the response and the render dropped the oldest bucket's
+   * clicks and appended an empty bar. A chart that is quietly wrong is worse
+   * than one that fails to draw.
+   */
+  start: string;
+  /**
    * How many buckets the range covers, which only the server can say: "all
    * time" is as long as the link has existed. The chart fills its gaps against
    * this, so a client that guessed it would pad or truncate whenever the two
