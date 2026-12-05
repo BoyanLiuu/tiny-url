@@ -1,4 +1,7 @@
+"use client";
+
 import NextLink from "next/link";
+import { useEffect, useRef } from "react";
 
 /**
  * The states the list can be in other than populated. Copy is the design
@@ -168,6 +171,46 @@ export const LinksPager = ({
   onPage: (page: number) => void;
 }) => {
   const lastPage = Math.max(Math.ceil(totalLinks / pageSize), 1);
+  const previous = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+
+  /*
+   * THE BUTTON YOU PRESSED DISABLES ITSELF UNDER YOUR FINGER, AND THE BROWSER
+   * DROPS THE CURSOR WHEN IT DOES.
+   *
+   * Pressing Next onto the last page disables Next; pressing Previous onto the
+   * first disables Previous. A disabled element cannot hold focus, so focus
+   * fell to `<body>` and a keyboard user started again from the top of the
+   * page. Measured before fixing: same DOM node, `disabled=true`,
+   * `activeElement` = BODY.
+   *
+   * It surfaced as a FLAKY TEST rather than a bug report — the step-7 test
+   * asserted the cursor was kept and passed only when the refetch was slow
+   * enough that the assertion ran before the button disabled. So it was
+   * asserting a state that exists for a few milliseconds, and the settled
+   * state was wrong.
+   *
+   * Focus moves to the OPPOSITE button, which is the only remaining control
+   * that does anything: from a disabled Next to Previous, and from a disabled
+   * Previous to Next. Not the table, because the thing the reader was doing
+   * was paging.
+   *
+   * `useEffect` rather than an `onClick` handler, because the disabling
+   * happens on a later render — when the response arrives and `totalLinks`
+   * tells us which page is last. At click time there is nothing to react to.
+   */
+  useEffect(() => {
+    const active = document.activeElement;
+
+    if (active === next.current && next.current?.disabled === true) {
+      previous.current?.focus();
+      return;
+    }
+    if (active === previous.current && previous.current?.disabled === true) {
+      next.current?.focus();
+    }
+  }, [page, lastPage]);
+
   if (lastPage === 1) return null;
 
   const first = (page - 1) * pageSize + 1;
@@ -188,6 +231,7 @@ export const LinksPager = ({
 
       <div className="flex items-center gap-sm">
         <button
+          ref={previous}
           type="button"
           onClick={() => onPage(page - 1)}
           disabled={page <= 1}
@@ -199,6 +243,7 @@ export const LinksPager = ({
           Page {page} of {lastPage}
         </span>
         <button
+          ref={next}
           type="button"
           onClick={() => onPage(page + 1)}
           disabled={page >= lastPage}

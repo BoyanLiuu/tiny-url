@@ -785,7 +785,7 @@ describe("paging through a long list", () => {
     );
   });
 
-  it("keeps the rows and the cursor when the page changes", async () => {
+  it("keeps the rows on screen while the next page loads", async () => {
     renderView();
     await waitFor(() => expect(rows()).toHaveLength(20));
 
@@ -793,12 +793,54 @@ describe("paging through a long list", () => {
     await userEvent.click(next);
 
     // The page is part of the query key, so without `keepPreviousData` the
-    // table and the pager unmount: the button under the cursor disappears,
-    // focus falls to the body, and the rows blank to the skeleton between
+    // table and the pager unmount and the rows blank to the skeleton between
     // pages.
-    expect(document.activeElement).toBe(next);
     expect(rows().length).toBeGreaterThan(0);
     await waitFor(() => expect(rows()).toHaveLength(7));
+  });
+
+  it("moves the cursor to Previous when Next disables itself", async () => {
+    /*
+     * THE ASSERTION THIS TEST USED TO MAKE WAS FLAKY AND THE SETTLED STATE WAS
+     * WRONG.
+     *
+     * It read `expect(document.activeElement).toBe(next)` immediately after
+     * the click, which holds for the few milliseconds before the response
+     * arrives — and once it did, `totalLinks` revealed page 2 was the last,
+     * Next disabled itself under the cursor, and the browser dropped focus to
+     * `<body>`. Measured: same DOM node, `disabled=true`, `activeElement` =
+     * BODY. So the test passed only when the refetch was slow, which is why it
+     * failed once under full-suite load and passed alone three times.
+     *
+     * Focus now goes to Previous — the only control left that does anything.
+     */
+    renderView();
+    await waitFor(() => expect(rows()).toHaveLength(20));
+
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(rows()).toHaveLength(7));
+
+    const next = screen.getByRole("button", { name: "Next" });
+    const previous = screen.getByRole("button", { name: "Previous" });
+
+    expect(next).toBeDisabled();
+    // Not the body, which is where it went before.
+    expect(document.activeElement).toBe(previous);
+  });
+
+  it("moves the cursor to Next when Previous disables itself", async () => {
+    // The mirror case, so the fix is not written for one direction only.
+    setUrl("page=2");
+    renderView();
+    await waitFor(() => expect(rows()).toHaveLength(7));
+
+    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+    await waitFor(() => expect(rows()).toHaveLength(20));
+
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Next" }),
+    );
   });
 
   it("does not say the account is empty when only the page is", async () => {
