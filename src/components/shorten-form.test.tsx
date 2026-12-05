@@ -110,6 +110,15 @@ describe("a successful shorten", () => {
     await waitFor(() => expect(onShortened).toHaveBeenCalledTimes(1));
     // The whole result crosses, not just the address: the server renders the
     // QR code on create, and the card needs it.
+    /*
+     * Against `MOCK_HOST`, because the VALUE under test comes from
+     * `mockCreateLink`, which builds it from `MOCK_HOST`. Asserting
+     * `shortOrigin()` here — which this briefly did — compared the fixture's
+     * output against an environment variable: it passed only while the two
+     * happened to coincide, and `NEXT_PUBLIC_SHORT_HOST=s.example` broke it.
+     * The display host has its own tests; this one is about the whole result
+     * crossing the boundary.
+     */
     expect(onShortened.mock.calls[0][0].shortUrl).toContain(
       `https://${MOCK_HOST}/`,
     );

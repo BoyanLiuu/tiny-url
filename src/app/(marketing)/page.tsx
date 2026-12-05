@@ -3,13 +3,13 @@ import { OpenedThisMorning } from "@/components/opened-this-morning";
 import { ShortenHero } from "@/components/shorten-hero";
 import { ShowcaseLinks } from "@/components/showcase-links";
 import { ShowcaseStats } from "@/components/showcase-stats";
-import { MOCK_HOST } from "@/lib/api/mock";
+import { shortOrigin } from "@/lib/links/short-host";
 
 /**
  * The sample link the hero shows before anyone has shortened anything. Once
  * they have, the same card carries their own link instead.
  */
-const SAMPLE_SHORT_URL = `https://${MOCK_HOST}/Xk3pQ9a`;
+const SAMPLE_SHORT_URL = `${shortOrigin()}/Xk3pQ9a`;
 
 /**
  * A Server Component: everything here is static text, and the only

@@ -5,7 +5,7 @@ import NextLink from "next/link";
 
 import { CopyButton } from "@/components/copy-button";
 import { LinkStatusChip } from "@/components/link-status-chip";
-import { MOCK_HOST } from "@/lib/api/mock";
+import { shortHost, shortOrigin } from "@/lib/links/short-host";
 import type { Link } from "@/lib/api/types";
 
 const MADE = new Intl.DateTimeFormat("en-GB", {
@@ -82,7 +82,7 @@ const LinkRow = ({
   link: Link;
   onDelete: (link: Link) => void;
 }) => {
-  const shortUrl = `https://${MOCK_HOST}/${link.slug}`;
+  const shortUrl = `${shortOrigin()}/${link.slug}`;
   // What a row is called in an action's accessible name. Without a title the
   // slug is the only thing that identifies it.
   const name = link.title ?? link.slug;
@@ -110,7 +110,7 @@ const LinkRow = ({
           )}
         </NextLink>
         <span className="block font-outlier text-xs break-all text-muted">
-          {MOCK_HOST}/{link.slug}
+          {shortHost()}/{link.slug}
         </span>
       </td>
 

@@ -1,7 +1,7 @@
 import NextLink from "next/link";
 
 import { EndedOn } from "@/components/ended-on";
-import { MOCK_HOST } from "@/lib/api/mock";
+import { shortHost } from "@/lib/links/short-host";
 import { showableExpiry } from "@/lib/links/validate";
 
 /**
@@ -101,7 +101,7 @@ const Sheet = ({
 
       {slug !== undefined && (
         <p className="font-outlier text-sm break-all text-muted">
-          {MOCK_HOST}/{slug}
+          {shortHost()}/{slug}
         </p>
       )}
 

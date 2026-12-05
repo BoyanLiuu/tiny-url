@@ -1,5 +1,5 @@
 import { LinkStatusChip } from "@/components/link-status-chip";
-import { MOCK_HOST } from "@/lib/api/mock";
+import { shortHost } from "@/lib/links/short-host";
 import type { Link } from "@/lib/api/types";
 
 /**
@@ -94,7 +94,7 @@ export const ShowcaseLinks = () => (
                   the longest unbreakable thing in the table, and the column
                   cannot shrink past it otherwise. */}
               <span className="block font-outlier text-xs break-all text-muted">
-                {MOCK_HOST}/{link.slug}
+                {shortHost()}/{link.slug}
               </span>
             </td>
             <td className="py-sm pr-md text-right tabular">

@@ -10,7 +10,7 @@ import { useAuth } from "@clerk/nextjs";
 
 import { createLink } from "@/lib/api/links";
 import { focusFirstFailure } from "@/lib/links/focus";
-import { MOCK_HOST } from "@/lib/api/mock";
+import { shortHost } from "@/lib/links/short-host";
 import {
   isApiError,
   isValidationError,
@@ -254,7 +254,7 @@ export const LinkForm = () => {
                 errors.slug === undefined ? "border-rule-2" : "border-error"
               }`}
             >
-              {MOCK_HOST}/
+              {shortHost()}/
             </span>
             {/*
              * Aliases are case-sensitive — §4's codes are base62 — so a phone

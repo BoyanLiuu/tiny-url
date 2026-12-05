@@ -7,8 +7,9 @@ import { flushSync } from "react-dom";
 import { fieldClassName, FormField } from "@/components/form-field";
 import { createLink } from "@/lib/api/links";
 import { focusFirstFailure } from "@/lib/links/focus";
+import { shortHost } from "@/lib/links/short-host";
 import { instantFromDateInput } from "@/lib/links/validate";
-import { MOCK_HOST, mockSettings } from "@/lib/api/mock";
+import { mockSettings } from "@/lib/api/mock";
 import type { CreateLinkResult } from "@/lib/api/types";
 import {
   isApiError,
@@ -274,7 +275,7 @@ export const ShortenForm = ({
               errors.slug === undefined ? "border-rule-2" : "border-error"
             }`}
           >
-            {MOCK_HOST}/
+            {shortHost()}/
           </span>
           {/*
            * Aliases are case-sensitive — §4's codes are base62 — so a phone

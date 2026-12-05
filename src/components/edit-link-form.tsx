@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 import { DeleteLinkDialog } from "@/components/delete-link-dialog";
 import { fieldClassName, FormField } from "@/components/form-field";
 import { deleteLink, updateLink } from "@/lib/api/links";
-import { MOCK_HOST } from "@/lib/api/mock";
+import { shortHost } from "@/lib/links/short-host";
 import {
   isApiError,
   isValidationError,
@@ -230,7 +230,7 @@ export const EditLinkForm = ({ link }: { link: Link }) => {
           <div className="flex flex-col gap-2xs">
             <span className="text-sm">Short address</span>
             <p className="font-outlier text-sm break-all">
-              {MOCK_HOST}/{link.slug}
+              {shortHost()}/{link.slug}
             </p>
             <p className="text-xs text-muted">
               This cannot change. Anyone who already has it would be left with

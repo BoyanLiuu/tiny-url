@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { MOCK_HOST } from "@/lib/api/mock";
+import { shortHost } from "@/lib/links/short-host";
 import type { Link } from "@/lib/api/types";
 
 /**
@@ -80,7 +80,7 @@ export const DeleteLinkDialog = ({
           </h2>
 
           <p className="font-outlier text-sm break-all">
-            {MOCK_HOST}/{link.slug}
+            {shortHost()}/{link.slug}
           </p>
 
           <p className="text-sm text-muted">
@@ -95,7 +95,7 @@ export const DeleteLinkDialog = ({
 
           <div className="flex flex-col gap-2xs">
             <label htmlFor="delete-confirmation" className="text-sm">
-              Type the alias, the part after {MOCK_HOST}/, to confirm
+              Type the alias, the part after {shortHost()}/, to confirm
             </label>
             {/*
              * The check is exact, and aliases differ by case — `§4`'s codes

@@ -1,3 +1,4 @@
+import { normaliseHost } from "@/lib/links/short-host";
 import { isUsableScrambleKey } from "@/lib/slug";
 
 /**
@@ -54,7 +55,15 @@ export const scrambleKey = (): bigint => {
  * preview checking its own ephemeral hostname would happily shorten a link to
  * production, and §4's loop is about the address people actually visit.
  */
+/*
+ * NORMALISED THROUGH `normaliseHost`, SO A SCHEME CANNOT DISABLE THE GUARD.
+ * This compared the raw variable against a destination's HOST, so a value
+ * pasted as `https://tiny.example` — the natural thing to paste into something
+ * named for a URL — matched no host at all, and §4's self-reference check
+ * silently passed everything. The loop it exists to prevent, reachable by
+ * including a scheme.
+ */
 export const ownHost = (): string =>
-  process.env.NEXT_PUBLIC_SHORT_HOST?.trim() ||
-  process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||
+  normaliseHost(process.env.NEXT_PUBLIC_SHORT_HOST) ??
+  normaliseHost(process.env.VERCEL_PROJECT_PRODUCTION_URL) ??
   "localhost:3101";
