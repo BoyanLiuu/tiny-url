@@ -223,9 +223,17 @@ describe.runIf(ENABLED)("the stats aggregates", () => {
     });
 
     it("orders every breakdown biggest first", async () => {
+      /*
+       * This fixture has no aggregate row — twelve-plus groups are what
+       * produce one — so a plain descending sort is the whole rule HERE.
+       * `contract.db.test.ts` carries the general version, which exempts the
+       * trailing "Other …" row: it stays last however large it is, and
+       * asserting a plain sort there failed against the mock on every range.
+       */
       const stats = await getStats(db, ANA, linkId, "30d", NOW);
 
       for (const rows of [stats.referrers, stats.devices, stats.countries]) {
+        expect(rows.at(-1)?.name.startsWith("Other ")).not.toBe(true);
         const counts = rows.map((row) => row.clicks);
         expect([...counts].sort((a, b) => b - a)).toEqual(counts);
       }
@@ -413,6 +421,94 @@ describe.runIf(ENABLED)("the stats aggregates", () => {
         >`SHOW transaction_isolation`,
     );
     expect(fallback[0]?.transaction_isolation).toBe("read committed");
+  });
+
+  describe("cross-checked against SQL written a different way", () => {
+    /*
+     * STEP 10's ACCEPTANCE, WORD FOR WORD: "every number matches a count
+     * written by hand in SQL".
+     *
+     * The tests above compare against literals computed by hand from the
+     * fixture, which catches a wrong aggregate. They cannot catch a wrong
+     * WINDOW as well, because the same reasoning produced both the fixture's
+     * placement and the expected numbers.
+     *
+     * So these queries are written DIFFERENTLY on purpose — `BETWEEN` rather
+     * than `>=`, a subquery rather than `count(DISTINCT …)`, `to_char`
+     * grouping rather than `date_trunc` — and compared to what `getStats`
+     * returns. Two formulations agreeing is evidence; one formulation agreeing
+     * with itself is not.
+     */
+    it("totals the same as a BETWEEN over the same window", async () => {
+      const stats = await getStats(db, ANA, linkId, "30d", NOW);
+
+      const [hand] = await db.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n
+        FROM tiny_url.clicks
+        WHERE link_id = ${linkId}
+          AND ts BETWEEN ${new Date(stats.start)} AND ${NOW}
+      `;
+
+      expect(hand?.n).toBe(stats.totalClicks);
+    });
+
+    it("counts the same uniques as a subquery over distinct hashes", async () => {
+      const stats = await getStats(db, ANA, linkId, "30d", NOW);
+
+      const [hand] = await db.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n
+        FROM (
+          SELECT ip_hash
+          FROM tiny_url.clicks
+          WHERE link_id = ${linkId}
+            AND ts >= ${new Date(stats.start)}
+            AND ip_hash IS NOT NULL
+          GROUP BY ip_hash
+        ) AS visitors
+      `;
+
+      expect(hand?.n).toBe(stats.uniqueVisitors);
+    });
+
+    it("buckets the same days as `to_char` grouping", async () => {
+      const stats = await getStats(db, ANA, linkId, "30d", NOW);
+
+      const hand = await db.$queryRaw<{ day: string; n: number }[]>`
+        SELECT to_char(ts AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+               count(*)::int                                AS n
+        FROM tiny_url.clicks
+        WHERE link_id = ${linkId}
+          AND ts >= ${new Date(stats.start)}
+        GROUP BY 1
+        ORDER BY 1
+      `;
+
+      // `date_trunc` and `to_char` are different functions reaching the same
+      // calendar day; if the series disagreed with this, one of them is
+      // reading a different timezone.
+      expect(
+        stats.series.map((point) => ({
+          day: point.at.slice(0, 10),
+          n: point.clicks,
+        })),
+      ).toEqual(hand);
+    });
+
+    it("breaks down referrers the same as a hand-written GROUP BY", async () => {
+      const stats = await getStats(db, ANA, linkId, "30d", NOW);
+
+      const hand = await db.$queryRaw<{ name: string; n: number }[]>`
+        SELECT CASE WHEN referrer_host IS NULL THEN 'direct' ELSE referrer_host END AS name,
+               count(*)::int AS n
+        FROM tiny_url.clicks
+        WHERE link_id = ${linkId}
+          AND ts >= ${new Date(stats.start)}
+        GROUP BY 1
+      `;
+
+      const asMap = Object.fromEntries(hand.map((row) => [row.name, row.n]));
+      expect(byName(stats.referrers)).toEqual(asMap);
+    });
   });
 
   it("returns numbers, not BigInts", async () => {

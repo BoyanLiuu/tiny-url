@@ -512,37 +512,91 @@ export const bucketsFor = (range: LinkRange, link: Link, now: number) => {
 };
 
 /**
- * One breakdown table.
+ * One breakdown table whose rows account for exactly `total` clicks.
  *
- * `tail` is the aggregate row — "Other sources" — and it stays last however
+ * `tail` is the aggregate row — "Other sources" — and it stays LAST however
  * large it is. Sorted with the rest it lands mid-table and reads as a source
  * or a country of its own; the design puts it at the bottom, and a bucket of
  * everything else is not a peer of the things it holds.
+ *
+ * APPORTIONED BY LARGEST REMAINDER, NOT ROUNDED THEN PATCHED.
+ *
+ * `BreakdownTable` computes each row's share against `totalClicks`, so rows
+ * summing to anything else render percentages that cannot add to 100. The
+ * original code rounded each row independently and lost up to fifty-five
+ * clicks of the total — measured by the contract test, 1 046 of 1 101 on
+ * "30d" — so every page test since step 2 rendered a table that did not add
+ * up.
+ *
+ * My first fix was worse than the bug in three ways, and review found all
+ * three: it added the shortfall to `rows[rows.length - 1]` on the assumption
+ * that the aggregate row was there, which it is not when the tail rounds to
+ * zero and is filtered out — so the correction landed on the SMALLEST named
+ * row and broke the descending order. It also fired on OVERSHOOT, subtracting
+ * from the aggregate row until it read "Other sources / 0 / 0%", reinstating
+ * the zero row the filter exists to remove. And its `rows.length > 0` guard
+ * skipped the case where the whole invariant is most visible: a one-click
+ * window where every row rounds away, leaving the page to show "1 click"
+ * beside "Nothing to show for this range".
+ *
+ * Largest remainder removes all three rather than patching them. Floor every
+ * share, then hand the leftover units one at a time to the largest fractional
+ * remainders. The parts sum to the whole BY CONSTRUCTION — there is no
+ * shortfall to place, no overshoot to subtract, and with `total > 0` at least
+ * one row is non-zero, so the empty-table case cannot arise either.
  */
 const breakdown = (
   entries: [string, number][],
   total: number,
   tail: [string, number] | null = null,
 ): Breakdown[] => {
-  const weight = [...entries, ...(tail === null ? [] : [tail])].reduce(
-    (sum, [, share]) => sum + share,
-    0,
-  );
-  const row = ([name, share]: [string, number]): Breakdown => ({
-    name,
-    clicks: Math.round((share / weight) * total),
+  // No clicks, no rows — the page's own empty state, not a table of zeroes.
+  if (total <= 0) return [];
+
+  const all = [...entries, ...(tail === null ? [] : [tail])];
+  const weight = all.reduce((sum, [, share]) => sum + share, 0);
+  if (weight <= 0) return [];
+
+  /*
+   * Floor first, and keep each row's fractional part: that remainder is what
+   * decides who gets the leftover units, and it is why this is apportionment
+   * rather than rounding.
+   */
+  const apportioned = all.map(([name, share], index) => {
+    const exact = (share / weight) * total;
+    const floor = Math.floor(exact);
+    return { name, clicks: floor, remainder: exact - floor, index };
   });
 
-  const rows = entries
-    .map(row)
-    .filter((entry) => entry.clicks > 0)
-    .sort((a, b) => b.clicks - a.clicks);
+  let leftover =
+    total - apportioned.reduce((sum, entry) => sum + entry.clicks, 0);
 
-  if (tail !== null) {
-    const last = row(tail);
-    if (last.clicks > 0) rows.push(last);
+  // Largest remainder first; `index` breaks ties so the fixture is stable
+  // across calls rather than depending on sort implementation.
+  const byRemainder = [...apportioned].sort(
+    (a, b) => b.remainder - a.remainder || a.index - b.index,
+  );
+  for (const entry of byRemainder) {
+    if (leftover <= 0) break;
+    entry.clicks += 1;
+    leftover -= 1;
   }
-  return rows;
+
+  const isTail = (entry: { index: number }) =>
+    tail !== null && entry.index === all.length - 1;
+
+  const named = apportioned
+    .filter((entry) => !isTail(entry) && entry.clicks > 0)
+    .sort((a, b) => b.clicks - a.clicks)
+    .map(({ name, clicks }) => ({ name, clicks }));
+
+  const aggregate = apportioned.find(
+    (entry) => isTail(entry) && entry.clicks > 0,
+  );
+
+  return aggregate === undefined
+    ? named
+    : [...named, { name: aggregate.name, clicks: aggregate.clicks }];
 };
 
 export const mockGetStats = async (
