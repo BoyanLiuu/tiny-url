@@ -64,10 +64,11 @@ export const findRedirectTarget = async (
  * bare row step 5 wrote — link and timestamp — which is what a caller with no
  * request to read should produce. A seed script is the real case.
  *
- * NO COUNTER IS KEPT. §5: every total is derived from `clicks`, or from
- * `link_daily` once the rollup has closed a day. A denormalised count on
- * `links` would be a second source of truth for the number this product
- * exists to report.
+ * NO COUNTER IS KEPT. §5: every total is derived from `clicks`. (§5 also says
+ * "or from `link_daily` once the rollup has closed a day" — that rollup was
+ * cut on 2026-12-05, so `clicks` is the only source.) A denormalised count on
+ * `links` would be a second source of truth for the number this product exists
+ * to report.
  */
 export const recordClick = async (
   db: PrismaClient,

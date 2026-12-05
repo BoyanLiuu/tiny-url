@@ -22,8 +22,17 @@
 // frozen (`decisions.md`, 2026-12-02: an applied migration is never edited),
 // which is why the correction lives here instead.
 //
-// `link_daily` is not here yet — it arrives with the nightly rollup at step 15.
-// §3 describes all three tables.
+// `link_daily` NEVER ARRIVES. §3 describes three tables and this schema has
+// two: the nightly rollup (step 15) was cut on 2026-12-05 along with the
+// synthetic-volume step that was the only way to show it helped. See
+// `decisions.md` — the short version is that pre-aggregating a count that is
+// already instant adds a table, a cron and a second query path for the same
+// number, and two paths for one number can disagree.
+//
+// It stays cheap to add if traffic ever justifies it: `clicks` keeps every
+// row, so `link_daily` can be rebuilt from source at any time. That
+// rebuildability is exactly why §3 allowed it as a second copy of a fact while
+// rejecting a `click_count` counter on `links`.
 
 generator client {
   provider = "prisma-client"

@@ -43,9 +43,14 @@ import { statsWindow } from "@/lib/stats/window";
  * what keeps the client's gap-filling exercised rather than incidentally
  * correct.
  *
- * NO UNION OVER `link_daily` YET. §6 is explicit that until the rollup lands
- * at step 15 this is a single `GROUP BY` over raw `clicks`, and that both
- * versions have to exist because acceptance 4 is the measurement between them.
+ * NO UNION OVER `link_daily`, AND THERE NEVER WILL BE. §6 describes this as a
+ * single `GROUP BY` over raw `clicks` "until the rollup lands at step 15" —
+ * step 15 was cut on 2026-12-05 along with the synthetic-volume step that was
+ * the only way to show the rollup helped, so this IS the final shape.
+ *
+ * It stays cheap to change if traffic ever justifies it: `clicks` keeps every
+ * row, so `link_daily` can be built from source at any time. See
+ * `decisions.md`.
  */
 
 /**
