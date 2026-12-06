@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "pnpm fonts && next dev -H localhost -p 3101",
-    "build": "pnpm fonts && next build",
+    "build": "prisma generate && pnpm fonts && next build",
     "start": "next start -H localhost -p 3101",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
