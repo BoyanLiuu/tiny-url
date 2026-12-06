@@ -1,3 +1,4 @@
+import { shortHost } from "@/lib/links/short-host";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -89,7 +90,7 @@ describe("what the form opens with", () => {
     renderEdit();
     await settled();
 
-    expect(screen.getByText("tiny-url.vercel.app/Xk3pQ9a")).toBeVisible();
+    expect(screen.getByText(`${shortHost()}/Xk3pQ9a`)).toBeVisible();
     // §7's PATCH takes no slug, and §3 is why: the address is the one thing a
     // link cannot take back once it is shared.
     expect(screen.queryByLabelText(/^Alias/)).not.toBeInTheDocument();

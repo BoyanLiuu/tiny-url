@@ -60,14 +60,21 @@ const DEV_HOST = "localhost:3101";
  * Production's default.
  *
  * A LITERAL, AND THEREFORE THE SAME SHAPE OF RISK `MOCK_HOST` WAS — it is
- * right for this deployment and nothing connects it to where the app runs. It
+ * right for this deployment and nothing connects it to where the app runs.
+ * THAT RISK CAME TRUE WITHIN MINUTES OF THE FIRST DEPLOY: `tiny-url.vercel.app`
+ * was taken, Vercel assigned `tiny-url-taupe.vercel.app`, and the live
+ * homepage rendered the wrong host ten times — every displayed and copied link
+ * pointing somewhere that does not serve them, and §4's self-reference guard
+ * comparing against a host that is not ours. The project was renamed to
+ * `tinyl` and `NEXT_PUBLIC_SHORT_HOST` is now set in production, which is what
+ * actually answers this question; the literal is only the floor. It
  * is a fallback rather than the answer: `NEXT_PUBLIC_SHORT_HOST` overrides it,
  * and a deployment on any other host has to set that. Kept because the
  * alternative is a build that fails until an environment variable is set,
  * which is a worse first experience than a correct default for the one host
  * this project actually deploys to.
  */
-const FALLBACK_HOST = "tiny-url.vercel.app";
+const FALLBACK_HOST = "tinyl.vercel.app";
 
 /**
  * A configured value reduced to a bare host.

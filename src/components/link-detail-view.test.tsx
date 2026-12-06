@@ -1,3 +1,4 @@
+import { shortOrigin } from "@/lib/links/short-host";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -149,9 +150,7 @@ describe("copying from the detail card", () => {
     // This card had its own copy button, a bare `void writeText(...)` that
     // reported neither success nor failure — the third time that line was
     // written here. It shares the table's now.
-    expect(writeText).toHaveBeenCalledWith(
-      "https://tiny-url.vercel.app/Xk3pQ9a",
-    );
+    expect(writeText).toHaveBeenCalledWith(`${shortOrigin()}/Xk3pQ9a`);
     await waitFor(() => expect(screen.getByText("Copied")).toBeInTheDocument());
   });
 });

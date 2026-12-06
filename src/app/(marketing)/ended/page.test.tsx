@@ -1,3 +1,4 @@
+import { shortHost } from "@/lib/links/short-host";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -11,7 +12,7 @@ const renderFor = async (params: Record<string, string | string[]>) =>
 describe("what the 410 page reads out of its URL", () => {
   it("shows a slug that is shaped like one", async () => {
     await renderFor({ slug: "meetup-oct" });
-    expect(screen.getByText("tiny-url.vercel.app/meetup-oct")).toBeVisible();
+    expect(screen.getByText(`${shortHost()}/meetup-oct`)).toBeVisible();
   });
 
   it("shows no slug at all when it could not be one", async () => {

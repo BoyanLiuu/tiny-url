@@ -37,7 +37,7 @@ describe("shortHost", () => {
      * test stays green. Asserting the actual fallback is what catches it.
      */
     process.env.NEXT_PUBLIC_SHORT_HOST = "   ";
-    expect(shortHost()).toBe("tiny-url.vercel.app");
+    expect(shortHost()).toBe("tinyl.vercel.app");
   });
 
   it("strips a scheme, because the variable will be handed a URL", () => {

@@ -1,3 +1,4 @@
+import { shortOrigin } from "@/lib/links/short-host";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -407,9 +408,7 @@ describe("copying a short link", () => {
   it("copies the short URL and says so", async () => {
     await clickCopy();
 
-    expect(writeText).toHaveBeenCalledWith(
-      "https://tiny-url.vercel.app/Xk3pQ9a",
-    );
+    expect(writeText).toHaveBeenCalledWith(`${shortOrigin()}/Xk3pQ9a`);
     await waitFor(() => expect(screen.getByText("Copied")).toBeInTheDocument());
   });
 
