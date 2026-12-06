@@ -68,6 +68,26 @@ export const config = {
     // The dashboard, which is the thing a session buys.
     "/dashboard/:path*",
 
+    /*
+     * THE HOMEPAGE, AND ONLY THE HOMEPAGE — `"/"`, not `"/:path*"`.
+     *
+     * Its header reads the session so a signed-in visitor is offered their
+     * links rather than invited to sign in again. `auth()` needs no provider,
+     * but it DOES need this middleware to have run on the route, which is the
+     * distinction that made the first attempt at that header throw.
+     *
+     * The exact path matters: `/:path*` would pull in `/:slug`, which is the
+     * entire reason this matcher is an allowlist. One route's session lookup
+     * is a cost the landing page can carry; every recipient of every short
+     * link paying for one is not.
+     *
+     * `/missing`, `/ended` and `/preview/:slug` render the same header and are
+     * deliberately NOT here — the redirect fetches the first two over loopback
+     * to serve its 404 and 410 bodies, so middleware on them would be back on
+     * the hot path. The header degrades there instead; see `site-header.tsx`.
+     */
+    "/",
+
     // Clerk's own prebuilt screens.
     "/sign-in/:path*",
     "/sign-up/:path*",
