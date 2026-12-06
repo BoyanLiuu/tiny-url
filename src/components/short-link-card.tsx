@@ -17,8 +17,29 @@ const CONFIRMATION_MS = 2500;
 export const ShortLinkCard = ({
   shortUrl,
   qrSvg,
+  label = "Your short link",
+  example = false,
 }: {
   shortUrl: string;
+  /**
+   * True while this is the illustrative link, before the visitor has shortened
+   * anything.
+   *
+   * It drives two things, and the second was the actual defect: the card gains
+   * an `Example` chip, and it LOSES the `Live` stamp. `Live` is a claim about
+   * a real link's state, and it was being made by an illustration — so the
+   * only thing separating the example from a visitor's own result was six
+   * words of small grey type, and people read the stamp instead.
+   */
+  example?: boolean;
+  /**
+   * What the card calls itself. Defaults to the owner's reading.
+   *
+   * The sample state overrides it: before anyone shortens anything this card
+   * shows a REAL link that is not the visitor's, and calling that "Your short
+   * link" told them something untrue about the first thing on the page.
+   */
+  label?: string;
   /**
    * SVG markup the server rendered on create. Absent on the sample card,
    * which is why the toggle below only exists once there is a real link —
@@ -28,7 +49,6 @@ export const ShortLinkCard = ({
   qrSvg?: string;
 }) => {
   const [confirmation, setConfirmation] = useState("");
-  const [showQr, setShowQr] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const copy = async () => {
@@ -69,21 +89,32 @@ export const ShortLinkCard = ({
       // viewport breakpoint sized the type up exactly where the card got
       // smaller — the address then ran out past its own edge.
       className="@container relative z-10 flex w-full min-w-0 rotate-[-1deg] flex-col gap-sm justify-self-start surface-stock p-lg sm:w-[min(100%,32rem)] sm:rotate-[-1.6deg] sm:gap-md sm:p-xl"
-      aria-label="Your short link"
+      aria-label={label}
     >
-      <span className="text-xs text-muted">Your short link</span>
+      <span className="text-xs text-muted">{label}</span>
 
       {/*
        * `pressed` is the design's letterpress filter — ink knocked through by
        * the grain of the stock, with a darker edge half a pixel down. It was
        * the one flourish the port left as plain coloured type.
        */}
-      <span
-        className="absolute top-md right-lg pressed origin-left rotate-[-4deg] font-display text-2xl leading-none tracking-[-0.01em] sm:top-lg sm:right-xl sm:text-4xl"
-        aria-hidden="true"
-      >
-        Live
-      </span>
+      {example ? (
+        /*
+         * The same chip the record card beside this one uses, so the two
+         * illustrations are marked the same way and a reader learns the
+         * convention once.
+         */
+        <span className="rounded-groove absolute top-md right-lg bg-paper-3 px-xs py-2xs text-xs text-muted sm:top-lg sm:right-xl">
+          Example
+        </span>
+      ) : (
+        <span
+          className="absolute top-md right-lg pressed origin-left rotate-[-4deg] font-display text-2xl leading-none tracking-[-0.01em] sm:top-lg sm:right-xl sm:text-4xl"
+          aria-hidden="true"
+        >
+          Live
+        </span>
+      )}
 
       {/*
        * Each part is non-breaking so a line can only break at the slash
@@ -134,32 +165,26 @@ export const ShortLinkCard = ({
         >
           Open the link
         </a>
-        {qrSvg !== undefined && (
-          <button
-            type="button"
-            onClick={() => setShowQr((open) => !open)}
-            aria-expanded={showQr}
-            // No `aria-controls`: the panel is only in the tree while it is
-            // open, so the id it would name does not exist on first paint, and
-            // an ARIA reference to nothing is worse than none. Same reasoning
-            // as the hero form's disclosure.
-            className="inline-flex min-h-[var(--control)] items-center text-sm link-rule"
-          >
-            {showQr ? "Hide QR code" : "QR code"}
-          </button>
-        )}
-
         <span className="text-xs text-muted" role="status">
           {confirmation}
         </span>
       </div>
 
       {/*
-       * Collapsed by default, and that is a choice about the card rather than
-       * about the feature. This card's subject is the address — it is rotated,
-       * tight, and already carries the label, the link, Copy and Open. A code
-       * big enough to scan would be the largest thing on it and would push the
-       * address out of the position the design gives it.
+       * ALWAYS SHOWN, NOT BEHIND A TOGGLE, which reverses the earlier choice.
+       *
+       * The toggle was defended as protecting the card's composition — the
+       * address is its subject and a scannable code is the biggest thing on
+       * it. What that reasoning missed is what the toggle did to the PAGE: the
+       * hero is `grid items-center`, so growing the card re-centres the whole
+       * left column, and opening the code slid the heading, the form and its
+       * help text downward under the reader's cursor. A control whose only
+       * effect is to move the rest of the page is worse than the layout it was
+       * protecting.
+       *
+       * It only renders for a real link — `qrSvg` is absent on the example —
+       * so the card still has two heights. That transition happens once, on
+       * submit, when the reader is looking at the card rather than at the form.
        *
        * `dangerouslySetInnerHTML` because the markup is an SVG this server
        * rendered from a URL it issued seconds ago, never anything a visitor
@@ -168,15 +193,13 @@ export const ShortLinkCard = ({
        * the browser to rebuild it as React elements, which trusts the same
        * string by a longer route.
        */}
-      {showQr && qrSvg !== undefined && (
+      {qrSvg !== undefined && (
         <div className="flex flex-col items-start gap-2xs">
           <div
             className="w-[min(100%,10rem)] rounded-input border border-rule bg-paper"
             dangerouslySetInnerHTML={{ __html: qrSvg }}
           />
-          <p className="text-xs text-muted">
-            Points at the short link, so the clicks are counted.
-          </p>
+          <p className="text-xs text-muted">Scan to view the link</p>
         </div>
       )}
     </article>

@@ -2,7 +2,9 @@
  * The hero's second card: a sample click record, as the design file draws it.
  *
  * The rows are illustration, not live data — nothing on the landing page knows
- * about any link. They are kept exactly as drawn for one reason worth not
+ * about any link, and since the sample CARD beside them became a real working
+ * link, saying so visibly rather than only in the table's caption is what
+ * keeps the two from being read as one. They are kept exactly as drawn for one reason worth not
  * losing: `3f9ac1` appears twice, both from Germany, so five clicks are four
  * unique visitors. That is a worked example of total-versus-unique, and it is
  * only possible because the visitor hash is stable rather than rotating daily
@@ -32,9 +34,22 @@ export const OpenedThisMorning = () => (
     className="mt-md flex w-full min-w-0 rotate-[0.6deg] flex-col gap-md surface-stock p-lg sm:-mt-lg sm:w-[min(94%,30rem)] sm:rotate-[1.4deg] sm:justify-self-end sm:px-xl sm:pt-2xl sm:pb-xl"
     aria-labelledby="record-title"
   >
-    <h2 id="record-title" className="text-lg tracking-[-0.015em]">
-      Opened this morning
-    </h2>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-md gap-y-2xs">
+      <h2 id="record-title" className="text-lg tracking-[-0.015em]">
+        Opened this morning
+      </h2>
+      {/*
+       * SAID WHERE A SIGHTED VISITOR CAN READ IT. The table's `<caption>`
+       * already called these "five sample opens", and a caption is `sr-only` —
+       * so everyone else saw five invented rows with a timestamp and a country
+       * and no indication they were made up. Next to a sample card that is now
+       * a REAL working link, unlabelled invented data reads as that link's
+       * actual traffic.
+       */}
+      <span className="rounded-groove bg-paper-3 px-xs py-2xs text-xs text-muted">
+        Example
+      </span>
+    </div>
 
     <table className="w-full text-sm">
       <caption className="sr-only">
@@ -94,7 +109,8 @@ export const OpenedThisMorning = () => (
     </table>
 
     <p className="text-xs text-muted">
-      Each visitor is a one-way hash. No cookies, and no IP address is kept.
+      Example figures. Each visitor is a one-way hash — no cookies, and no IP
+      address is kept. A link’s real record is visible only to whoever made it.
     </p>
   </article>
 );

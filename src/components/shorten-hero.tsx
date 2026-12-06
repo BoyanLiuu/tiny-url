@@ -60,8 +60,46 @@ export const ShortenHero = ({
           key={created?.shortUrl ?? sampleShortUrl}
           shortUrl={created?.shortUrl ?? sampleShortUrl}
           qrSvg={created?.qrSvg}
+          label={created === null ? "An example short link" : "Your short link"}
+          example={created === null}
         />
+
         {record}
+        {/*
+         * THE `+` PREVIEW, SHOWN ONLY ON THE SAMPLE.
+         *
+         * It is the one claim on this page a stranger can verify for
+         * themselves without an account: the stats are owner-only, so a
+         * visitor who follows the example link sees a redirect and nothing
+         * else — but `+` is public, and it answers the question people
+         * actually have about a short link, which is "where does this go".
+         *
+         * Hidden once they have made their own link, because by then the page
+         * has something better to talk about than a feature tour.
+         *
+         * BELOW BOTH CARDS, NOT BETWEEN THEM. The design overlaps the slip and
+         * the record deliberately — the record carries `sm:-mt-lg` and sits on
+         * top — so a paragraph placed between them is painted over on desktop.
+         * Measured in a screenshot: the last line read "Looking is not a
+         * visit, so it records" and then vanished under the card. It stacked
+         * fine on a phone, which is why only looking at one width would have
+         * missed it.
+         */}
+        {created === null && (
+          <p className="max-w-[34ch] text-sm text-muted">
+            Not sure where a short link goes? Add a{" "}
+            <span className="font-outlier text-ink">+</span> to see first —{" "}
+            <a
+              href={`${sampleShortUrl}+`}
+              className="font-outlier link-rule"
+              target="_blank"
+              rel="noopener"
+            >
+              {sampleShortUrl.replace(/^https?:\/\//, "")}+
+            </a>
+            . Looking is not a visit, so it records no click.
+          </p>
+        )}
       </div>
     </div>
   );

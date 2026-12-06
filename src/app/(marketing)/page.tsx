@@ -8,8 +8,20 @@ import { shortOrigin } from "@/lib/links/short-host";
 /**
  * The sample link the hero shows before anyone has shortened anything. Once
  * they have, the same card carries their own link instead.
+ *
+ * A REAL, WORKING LINK, not the invented `Xk3pQ9a` this used to be. It points
+ * at the project's own README, which was chosen for a reason worth keeping:
+ * the raw address is 57 characters against this card's 25, so the saving is
+ * visible at a glance. The repository root would have been 37 characters —
+ * shortened to 25 it reads as barely a saving, which undersells the product on
+ * the one screen meant to sell it.
+ *
+ * IT MUST STAY AN OWNED LINK. An anonymous link carries §3's 30-day ceiling,
+ * so a sample created without a session would start answering 410 on this page
+ * a month later and then be deleted by the expiry sweep, which only removes
+ * ownerless links. Owned, it has no expiry and the sweep never sees it.
  */
-const SAMPLE_SHORT_URL = `${shortOrigin()}/Xk3pQ9a`;
+const SAMPLE_SHORT_URL = `${shortOrigin()}/code-source`;
 
 /**
  * A Server Component: everything here is static text, and the only
