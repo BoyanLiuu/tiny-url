@@ -2,13 +2,59 @@ import type { Metadata } from "next";
 import { GeistMono } from "geist/font/mono";
 
 import { generalSans } from "@/app/fonts";
+import { shortOrigin } from "@/lib/links/short-host";
 import { Providers } from "@/app/providers";
 import "./globals.css";
 
+/**
+ * `metadataBase` IS WHAT MAKES THE CARD WORK AT ALL. `og:image` must be an
+ * absolute URL — a crawler on Slack's servers has no base to resolve `/og.png`
+ * against — and without this Next emits a relative one and logs a warning
+ * nobody reads.
+ *
+ * It comes from `shortOrigin()`, which is ONE SOURCE for the host rather than
+ * a second literal here — but the comment this replaces also claimed it
+ * "follows the deployment", and it does not. `shortOrigin()` answers the
+ * SHORT-LINK DISPLAY host, which `short-host.ts` documents as a deliberately
+ * separate question from the serving one, and with `NEXT_PUBLIC_SHORT_HOST`
+ * unset it returns the production literal.
+ *
+ * So a preview deployment would advertise production's card, and a change to
+ * the card could not be reviewed on the deployment containing it. Accepted
+ * rather than fixed, for a reason specific to this project: there are NO
+ * preview environment variables by decision, so previews build and fail at
+ * runtime and are not a review surface anyway. If previews ever become
+ * usable, this wants `VERCEL_ENV` to pick `VERCEL_URL` for them.
+ *
+ * `openGraph.images` and `twitter.images` ARE NOT LISTED HERE. Next's
+ * `app/opengraph-image.tsx` file convention emits both, and naming them again
+ * would be a second source of truth for the same URL — the thing that has
+ * already gone wrong twice in this project.
+ */
 export const metadata: Metadata = {
+  metadataBase: new URL(shortOrigin()),
   title: "tiny-url",
   description:
     "Short links that record when they were opened, never who opened them.",
+  openGraph: {
+    type: "website",
+    siteName: "tiny-url",
+    title: "Short links that remember when, not who",
+    description:
+      "Paste a long link, share the short one, and see when it’s opened. No cookies, and no IP addresses kept.",
+    url: "/",
+  },
+  twitter: {
+    /*
+     * The large card, because the image is 1200×630 type rather than a logo.
+     * `summary` would letterbox it into a square thumbnail and the headline
+     * would be unreadable.
+     */
+    card: "summary_large_image",
+    title: "Short links that remember when, not who",
+    description:
+      "Paste a long link, share the short one, and see when it’s opened. No cookies, and no IP addresses kept.",
+  },
 };
 
 /**

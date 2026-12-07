@@ -1,7 +1,6 @@
 import { HomeFacts } from "@/components/home-facts";
 import { OpenedThisMorning } from "@/components/opened-this-morning";
 import { auth } from "@clerk/nextjs/server";
-import { Suspense } from "react";
 
 import { ShortenHero } from "@/components/shorten-hero";
 import { ShowcaseLinks } from "@/components/showcase-links";
