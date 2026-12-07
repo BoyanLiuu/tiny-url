@@ -1,5 +1,8 @@
 import { HomeFacts } from "@/components/home-facts";
 import { OpenedThisMorning } from "@/components/opened-this-morning";
+import { auth } from "@clerk/nextjs/server";
+import { Suspense } from "react";
+
 import { ShortenHero } from "@/components/shorten-hero";
 import { ShowcaseLinks } from "@/components/showcase-links";
 import { ShowcaseStats } from "@/components/showcase-stats";
@@ -24,9 +27,12 @@ import { shortOrigin } from "@/lib/links/short-host";
 const SAMPLE_SHORT_URL = `${shortOrigin()}/code-source`;
 
 /**
- * A Server Component: everything here is static text, and the only
- * interactive part is the island `ShortenHero` owns. Measurements are the
- * design file's — hallmark/app.css `.home-hero`.
+ * A Server Component. NOT ALL STATIC ANY MORE — it reads the session, which is
+ * a runtime read, so `/` is `◐ Partial Prerender` rather than `○ Static`. The
+ * shell is still prerendered; what the session changes is three strings and a
+ * field inside the form, which the form fills in itself once the promise this
+ * page hands it settles. Measurements are the design file's — hallmark/app.css
+ * `.home-hero`.
  *
  * Below the hero, in this order: what you get, then what it costs you. The
  * design puts its facts section immediately after the hero; the two product
@@ -52,6 +58,30 @@ export default function Home() {
       <div className="grid items-center py-xl sm:py-2xl lg:min-h-[calc(100dvh-var(--bar-height))]">
         <ShortenHero
           sampleShortUrl={SAMPLE_SHORT_URL}
+          /*
+           * AN UNAWAITED PROMISE, NOT AN AWAITED BOOLEAN, AND THAT IS THE
+           * WHOLE POINT.
+           *
+           * The first version of this wrapped the hero in `<Suspense>` with a
+           * signed-out copy of itself as the fallback. A review found what
+           * that costs: a fallback and the content that replaces it are two
+           * different trees, so when the session resolved React REMOUNTED the
+           * form and discarded the url, the alias, the title, the date, the
+           * open disclosure and any link already made. The signed-out form
+           * ships in the prerendered shell, so it is paintable and typeable
+           * before the swap — the window is real, and wider on a slow
+           * connection. I had told Boyan the opposite: that typed input
+           * survives because only a prop changes. It does not.
+           *
+           * Passing the promise keeps the form mounted exactly once. The three
+           * things that depend on the session each stream into their own small
+           * boundary inside the form, so the URL field and the submit button —
+           * the landing page's actual job — are usable from first paint and
+           * never re-created.
+           */
+          signedIn={auth()
+            .then(({ userId }) => userId !== null)
+            .catch(() => false)}
           heading={
             // `app.css`'s own steps: 4xl under 40rem, 6xl under 60rem, 7xl
             // above. At 7xl on a phone the heading alone was most of the

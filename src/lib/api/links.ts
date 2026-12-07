@@ -6,11 +6,12 @@
  * before any of the backend existed, on the rule that a step is not done while
  * its mock call survives. Step 9 replaced the last one, `getStats`.
  *
- * ONE IMPORT OF `mock.ts` SURVIVES IN APP CODE, and it is not data:
- * `shorten-form.tsx` reads `mockSettings()` for `signedIn`, which is the
- * homepage's last piece of pretend state — it decides whether the form offers
- * a Title field and whether it warns about the 30-day ceiling. Step 10 is
- * where that becomes the real session.
+ * NO APP CODE IMPORTS `mock.ts` ANY MORE. `shorten-form.tsx` was the last
+ * one, reading `mockSettings()` for `signedIn` — the homepage's final piece of
+ * pretend state, deciding whether the form offered a Title field and whether
+ * it warned about a 30-day ceiling that did not apply. It takes the real
+ * session now, so the fixture is test-only, which is what step 2 set as the
+ * condition for being done with it.
  *
  * The nine components that took `MOCK_HOST` from here no longer do; they read
  * `links/short-host.ts`. That was a real defect, not a leftover — they

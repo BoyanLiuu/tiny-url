@@ -10,16 +10,39 @@ import { configureMock, MOCK_HOST, resetMock } from "@/lib/api/mock";
 const RESTING_HELP =
   "http and https only. Private addresses and links to this site are refused.";
 
-const renderForm = (
+/**
+ * `signedIn` IS NOW AN ARGUMENT, NOT A FIXTURE SETTING.
+ *
+ * These tests used to drive it with `configureMock({ signedIn: true })` —
+ * steering the component through a global the component never mentioned. That
+ * pattern has broken this project repeatedly: the same `signedIn` flag was
+ * edited in a settings object literal at step 6 and did nothing, because
+ * `resetMock()` runs at module load and reset it, with the comment explaining
+ * the change sitting on a dead line.
+ *
+ * It defaults to `true` because most tests here are about the signed-in form,
+ * and the ones that are not say so at the call site.
+ */
+const renderForm = ({
+  signedIn = true,
   client = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
   }),
-) => {
+}: { signedIn?: boolean; client?: QueryClient } = {}) => {
   const onShortened = vi.fn();
 
   render(
     <QueryClientProvider client={client}>
-      <ShortenForm onShortened={onShortened} />
+      <ShortenForm
+        onShortened={onShortened}
+        /*
+         * Already-resolved, so the three session slots settle on the first
+         * flush and no test has to await them. The component takes a
+         * promise because the page hands it one unawaited — that is what
+         * keeps the form from being remounted when the session arrives.
+         */
+        signedIn={Promise.resolve(signedIn)}
+      />
     </QueryClientProvider>,
   );
 
@@ -78,11 +101,19 @@ vi.mock("@/lib/api/links", async (importOriginal) => {
 beforeEach(() => {
   resetMock();
   /*
-   * `signedIn` SET EXPLICITLY, not inherited. Step 6 flipped the default to
-   * `false`, because the real create route is anonymous until Clerk lands —
-   * and these tests cover the signed-in form, so they say so. A test that
-   * leans on a default it does not name breaks when something unrelated
-   * changes its mind.
+   * TWO DIFFERENT `signedIn`s, AND THEY ARE NOT THE SAME SWITCH.
+   *
+   * `renderForm`'s argument drives what the form DISPLAYS — the disclosure
+   * label, the Title field, the expiry hint. The fixture's flag drives what
+   * `mockCreateLink` ACCEPTS: anonymous creates carry §3's 30-day ceiling, so
+   * with it unset the fake server rejected `2030-06-15` and two tests about
+   * the panel failed on a validation error they were not about.
+   *
+   * Both are set to the signed-in reading here because that is what most of
+   * this file covers; the tests about the anonymous form pass `signedIn: false`
+   * at the call site. Nothing overrides the fixture's flag per-test any more —
+   * an earlier version of this comment said one test did, which was already
+   * untrue when I wrote it.
    */
   configureMock({ latencyMs: 0, signedIn: true });
   vi.mocked(createLink).mockClear();
@@ -277,7 +308,7 @@ describe("the dashboard afterwards", () => {
     });
     cachedEmptyList(client);
 
-    const { input, submit, onShortened } = renderForm(client);
+    const { input, submit, onShortened } = renderForm({ client });
     await userEvent.type(input, "https://example.com/from-the-homepage");
     await userEvent.click(submit);
 
@@ -339,15 +370,6 @@ describe("the fields nobody needs, behind a disclosure", () => {
     renderForm();
     await userEvent.click(screen.getByRole("button", { expanded: false }));
     expect(screen.getByLabelText(/^Title/)).toBeInTheDocument();
-  });
-
-  it("offers no title when signed out, because nobody could ever read it", async () => {
-    configureMock({ signedIn: false });
-    renderForm();
-
-    await userEvent.click(screen.getByRole("button", { expanded: false }));
-    expect(screen.queryByLabelText(/^Title/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/^Stop on/)).toBeInTheDocument();
   });
 
   it("opens itself when a collapsed field is what failed", async () => {
@@ -492,5 +514,113 @@ describe("a form with nothing in it", () => {
     // `focus.ts` exists so the two forms cannot diverge here, and this path
     // was the one that still did.
     expect(document.activeElement).toBe(input);
+  });
+});
+
+describe("what the form promises each visitor", () => {
+  /*
+   * THE THREE THINGS THE HOMEPAGE USED TO GET WRONG. `signedIn` was hardcoded
+   * `false`, so a signed-in visitor was offered no Title field and told their
+   * link would expire in thirty days — while the route stamped their id and no
+   * expiry, so the LINK was right and only the form misdescribed it.
+   *
+   * Asserted from both sides, because a test of one state passes against a
+   * constant.
+   */
+  it("offers a title and no ceiling to someone signed in", async () => {
+    const { toggleMore } = renderForm({ signedIn: true });
+
+    /*
+     * `findBy`, not `getBy`: the label STREAMS. It sits in its own Suspense
+     * boundary whose fallback is the signed-out wording, so the signed-in
+     * reading arrives a tick later — which is the behaviour, not a delay to
+     * work around. A synchronous query here asserts the fallback.
+     */
+    expect(
+      await screen.findByRole("button", {
+        name: "Add a title or an end date",
+      }),
+    ).toBeInTheDocument();
+
+    await toggleMore();
+
+    expect(screen.getByLabelText(/^Title/)).toBeInTheDocument();
+    expect(screen.getByText("Leave empty and it never stops.")).toBeVisible();
+  });
+
+  it("offers no title and names the ceiling to a stranger", async () => {
+    const { toggleMore } = renderForm({ signedIn: false });
+
+    expect(
+      screen.getByRole("button", { name: "Add an end date" }),
+    ).toBeInTheDocument();
+
+    await toggleMore();
+
+    expect(screen.queryByLabelText(/^Title/)).not.toBeInTheDocument();
+    // `Stop on` is still offered — anyone can set an expiry, signed in or not
+    // (§7); what a stranger cannot do is exceed the ceiling. Folded in from a
+    // near-duplicate test that this one otherwise covered entirely.
+    expect(screen.getByLabelText(/^Stop on/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "30 days at most without an account, which is also what an empty field gives you.",
+      ),
+    ).toBeVisible();
+  });
+});
+
+describe("the session arriving after the form", () => {
+  it("KEEPS WHAT WAS TYPED when the session resolves", async () => {
+    /*
+     * THE FINDING THIS TEST EXISTS FOR, and the claim I made that was wrong.
+     *
+     * The first version of this feature put the whole hero behind a
+     * `<Suspense>` whose fallback was a signed-out copy of itself. I told
+     * Boyan typed input would survive "because only a prop changes". A review
+     * showed otherwise: a fallback and the content replacing it are different
+     * trees, so React remounted the form and discarded everything in it — and
+     * the signed-out form ships in the prerendered shell, so it is typeable
+     * before the swap.
+     *
+     * The session now resolves into state instead, so the form mounts once.
+     * This types into the URL field while the session is still pending and
+     * asserts the value is still there after it lands.
+     */
+    let resolve: (value: boolean) => void = () => {};
+    const pending = new Promise<boolean>((r) => {
+      resolve = r;
+    });
+
+    const onShortened = vi.fn();
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+        }
+      >
+        <ShortenForm onShortened={onShortened} signedIn={pending} />
+      </QueryClientProvider>,
+    );
+
+    // The signed-out reading is on screen, which is correct while unknown.
+    expect(
+      screen.getByRole("button", { name: "Add an end date" }),
+    ).toBeInTheDocument();
+
+    const input = screen.getByLabelText("Long link");
+    await userEvent.type(input, "https://example.com/typed-before-session");
+
+    // Now the session lands.
+    resolve(true);
+    expect(
+      await screen.findByRole("button", { name: "Add a title or an end date" }),
+    ).toBeInTheDocument();
+
+    // THE ASSERTION: the value survived. Under the Suspense version this was
+    // an empty string.
+    expect(input).toHaveValue("https://example.com/typed-before-session");
+    // And it is the same element, not a replacement holding the same text.
+    expect(screen.getByLabelText("Long link")).toBe(input);
   });
 });

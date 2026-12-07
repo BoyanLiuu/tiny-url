@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { fieldClassName, FormField } from "@/components/form-field";
@@ -9,7 +9,6 @@ import { createLink } from "@/lib/api/links";
 import { focusFirstFailure } from "@/lib/links/focus";
 import { shortHost } from "@/lib/links/short-host";
 import { instantFromDateInput } from "@/lib/links/validate";
-import { mockSettings } from "@/lib/api/mock";
 import type { CreateLinkResult } from "@/lib/api/types";
 import {
   isApiError,
@@ -53,9 +52,21 @@ const FIELD_ORDER: readonly LinkField[] = ["url", "slug", "title", "expiresAt"];
  * create screen: an empty field then reads as *we will generate one* rather
  * than as a requirement you missed.
  */
+
 export const ShortenForm = ({
   onShortened,
+  signedIn,
 }: {
+  /**
+   * Whether the visitor has a session, read on the server and passed down.
+   *
+   * It drives three things: the disclosure's label, whether a Title field
+   * exists, and what the expiry hint promises. All three were hardcoded to
+   * the anonymous reading until step 11's work, because `auth()` needs
+   * `clerkMiddleware()` and `proxy.ts`'s allowlist did not cover `/` — the
+   * header fix added it, which is what made this readable at all.
+   */
+  signedIn: Promise<boolean>;
   /**
    * The whole result, not just the address: the server renders the QR code on
    * create, so passing only the url would mean asking for it again or
@@ -73,27 +84,41 @@ export const ShortenForm = ({
   const focusAtSubmit = useRef<Element | null>(null);
 
   /*
-   * THE HOMEPAGE FORM ASSUMES ANONYMOUS, DELIBERATELY, and this is the one
-   * place step 7 did not reach a real session.
+   * THE SESSION RESOLVES INTO STATE, AND THE FORM IS NEVER UNMOUNTED.
    *
-   * Reading one here would cost the landing page its static shell. There is no
-   * `ClerkProvider` on this route — the point of its placement is that a
-   * recipient's browser never contacts an auth provider — so the session would
-   * have to come from the server, which makes the page runtime data and puts
-   * the hero behind a Suspense boundary. The page's whole design is that its
-   * text is in the HTML.
+   * Three shapes were tried. A `<Suspense>` around the HERO was the first and
+   * the worst: a fallback and the content replacing it are different trees, so
+   * the form was remounted when the session arrived and the url, alias, title,
+   * date, open disclosure and any link already made were discarded. I had told
+   * Boyan the opposite — that only a prop changed — and a review proved it
+   * wrong by reading the prerendered shell, where the signed-out form is
+   * already paintable and typeable.
    *
-   * What it costs: a signed-in visitor who shortens from the homepage is not
-   * offered the Title field, and reads "30 days at most without an account"
-   * when their link in fact has no ceiling. The route reads the session
-   * regardless, so the LINK is correct — it carries their id and no expiry.
-   * The form under-promises rather than over-promising, which is the right
-   * direction for the one to be wrong in.
+   * Three small boundaries inside the form were the second, with `use()`
+   * reading the promise. Measured: the fallback never resolved. After 300ms
+   * the disclosure still read "Add an end date" with an already-resolved
+   * promise, so `use()` was not delivering the value in a client render at
+   * all.
    *
-   * `mockSettings` still supplies it so the tests can set it; the dashboard's
-   * create form uses `useAuth()` now, because it has a provider above it.
+   * This is the third and it is the dull one: hold the answer in state and let
+   * an effect fill it in. The signed-out reading renders first — correct while
+   * the session is unknown, and the only one that under-promises — then the
+   * three branches flip. No boundary, no remount, nothing typed is lost, and
+   * the behaviour is a plain re-render anyone can follow.
    */
-  const signedIn = mockSettings().signedIn;
+  const [isSignedIn, setIsSignedIn] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void signedIn.then((value) => {
+      if (live) setIsSignedIn(value);
+    });
+    // Guarded because the promise outlives a form unmounted before it settles,
+    // and setting state on a gone component is a warning nobody can action.
+    return () => {
+      live = false;
+    };
+  }, [signedIn]);
 
   const shorten = useMutation({
     mutationFn: createLink,
@@ -322,7 +347,7 @@ export const ShortenForm = ({
           // control, not the label.
           className="inline-flex min-h-[44px] items-center text-xs text-muted underline decoration-rule-2 transition-[text-decoration-color] hover:decoration-accent-2"
         >
-          {signedIn ? "Add a title or an end date" : "Add an end date"}
+          {isSignedIn ? "Add a title or an end date" : "Add an end date"}
         </button>
 
         {/*
@@ -342,7 +367,7 @@ export const ShortenForm = ({
          */}
         {showMore && (
           <div className="flex flex-col gap-sm pt-sm">
-            {signedIn && (
+            {isSignedIn && (
               <FormField
                 id="home-title"
                 label="Title"
@@ -372,7 +397,7 @@ export const ShortenForm = ({
               label="Stop on"
               optional
               hint={
-                signedIn
+                isSignedIn
                   ? "Leave empty and it never stops."
                   : "30 days at most without an account, which is also what an empty field gives you."
               }

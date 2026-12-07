@@ -25,11 +25,14 @@ export const ShortenHero = ({
   heading,
   lead,
   record,
+  signedIn,
 }: {
   sampleShortUrl: string;
   heading: React.ReactNode;
   lead: React.ReactNode;
   record: React.ReactNode;
+  /** Unawaited, so the form mounts once; see the page's comment. */
+  signedIn: Promise<boolean>;
 }) => {
   const [created, setCreated] = useState<CreateLinkResult | null>(null);
 
@@ -41,7 +44,7 @@ export const ShortenHero = ({
       <div className="flex flex-col gap-md sm:gap-lg lg:col-span-6">
         {heading}
         {lead}
-        <ShortenForm onShortened={setCreated} />
+        <ShortenForm onShortened={setCreated} signedIn={signedIn} />
       </div>
 
       <div className="relative grid content-center lg:col-span-6 lg:min-h-[36rem]">

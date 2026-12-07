@@ -21,7 +21,12 @@ export const FormField = ({
   optional?: boolean;
   /** For the hero, where the heading above already says what the field takes. */
   labelHidden?: boolean;
-  hint?: string;
+  /**
+   * A node rather than a string, so a value that streams in can live here —
+   * the homepage's expiry hint depends on the session, which arrives after
+   * the shell.
+   */
+  hint?: React.ReactNode;
   error?: string;
   children: React.ReactNode;
 }) => (
