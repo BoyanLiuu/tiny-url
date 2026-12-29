@@ -14,9 +14,11 @@ import { GET } from "@/app/api/cron/sweep/route";
  */
 
 const sweep = vi.hoisted(() => vi.fn());
+const redis = vi.hoisted(() => ({ get: vi.fn(), incr: vi.fn() }));
 
 vi.mock("@/lib/links/sweep", () => ({ sweepExpiredLinks: sweep }));
 vi.mock("@/lib/db/client", () => ({ db: {} }));
+vi.mock("@upstash/redis", () => ({ Redis: { fromEnv: () => redis } }));
 
 const SECRET = "s".repeat(32);
 const original = process.env.CRON_SECRET;
@@ -31,6 +33,9 @@ const call = async (headers: Record<string, string> = {}) => {
 beforeEach(() => {
   sweep.mockReset();
   sweep.mockResolvedValue({ deleted: 3, at: "2026-06-01T12:00:00.000Z" });
+  redis.get.mockReset();
+  redis.get.mockResolvedValue("21");
+  redis.incr.mockReset();
   process.env.CRON_SECRET = SECRET;
 });
 
@@ -98,5 +103,28 @@ describe("GET /api/cron/sweep", () => {
   it("does not run twice for one request", async () => {
     await call({ authorization: `Bearer ${SECRET}` });
     expect(sweep).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads Redis once so Upstash does not archive it, and never increments", async () => {
+    // INCR here would burn a short code every day.
+    await call({ authorization: `Bearer ${SECRET}` });
+
+    expect(redis.get).toHaveBeenCalledExactlyOnceWith("shortener:counter");
+    expect(redis.incr).not.toHaveBeenCalled();
+  });
+
+  it("still reports the sweep when the Redis keep-alive fails", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    redis.get.mockRejectedValue(new Error("upstash down"));
+
+    const response = await call({ authorization: `Bearer ${SECRET}` });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      deleted: 3,
+      at: "2026-06-01T12:00:00.000Z",
+    });
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
   });
 });

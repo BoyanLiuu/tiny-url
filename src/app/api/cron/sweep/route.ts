@@ -1,8 +1,10 @@
+import { Redis } from "@upstash/redis";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { errorResponse } from "@/lib/api/error-response";
 import { ApiError } from "@/lib/api/types";
 import { db } from "@/lib/db/client";
+import { COUNTER_KEY } from "@/lib/links/counter";
 import { sweepExpiredLinks } from "@/lib/links/sweep";
 
 /**
@@ -55,11 +57,32 @@ const authorize = (request: NextRequest): void => {
   }
 };
 
+/**
+ * KEEP-ALIVE FOR THE FREE UPSTASH DATABASE. Upstash archives a free database
+ * that sees no traffic, and a demo can go weeks without anyone creating a
+ * link — the only path that otherwise touches Redis. This route is the one
+ * request the project is guaranteed every day, so it sends Redis one read.
+ *
+ * A `GET`, never `INCR`: incrementing the counter would burn a short code.
+ * Logged rather than thrown, because a Redis outage must not stop the sweep or
+ * hide its count.
+ */
+const keepRedisActive = async (): Promise<void> => {
+  try {
+    await Redis.fromEnv().get(COUNTER_KEY);
+  } catch (error) {
+    console.error("[cron/sweep] Redis keep-alive failed", error);
+  }
+};
+
 export const GET = async (request: NextRequest) => {
   try {
     authorize(request);
 
-    const result = await sweepExpiredLinks(db);
+    const [result] = await Promise.all([
+      sweepExpiredLinks(db),
+      keepRedisActive(),
+    ]);
 
     /*
      * LOGGED AS WELL AS RETURNED, because the response body is not where this
